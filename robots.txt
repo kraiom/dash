@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://dash.kraiom.com/sitemap.xml

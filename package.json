@@ -1,33 +1,13 @@
 {
   "name": "dash",
-  "version": "1.0.0",
-  "description": "A web browser casual game. The rule is simple: send the panel to the correct direction, if you can! In DASH you must press the arrow accordingly to what is being shown within the remaining time and the number of lives.",
-  "main": "gulpfile.js",
-  "dependencies": {
-    "gulp": "^3.9.1",
-    "gulp-load-plugins": "^1.5.0"
-  },
-  "devDependencies": {
-    "gulp": "^3.9.1",
-    "gulp-concat": "^2.6.0",
-    "gulp-less": "^3.1.0",
-    "gulp-minify-css": "^1.2.4",
-    "gulp-order": "^1.1.1",
-    "gulp-rename": "^1.2.2",
-    "gulp-uglify": "^1.5.3"
-  },
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "A fast-paced directional reflex game for the browser.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "gulp"
+    "dev": "python3 -m http.server 4173",
+    "test": "node --test tests/*.test.js",
+    "check": "npm test && node --check src/app.js && node --check src/game.js && node --check src/levels.js && node --check src/music.js"
   },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/kraiom/dash.git"
-  },
-  "author": "Kraiom Studio <hello@kraiom.com> (https://kraiom.com/)",
-  "license": "MIT",
-  "bugs": {
-    "url": "https://github.com/kraiom/dash/issues"
-  },
-  "homepage": "https://github.com/kraiom/dash"
+  "license": "MIT"
 }

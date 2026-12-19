@@ -1,0 +1,404 @@
+import {nextChallenge, answer, timeout} from './game.js';
+import {levels, roundDuration} from './levels.js';
+import {Music} from './music.js';
+
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => document.querySelectorAll(selector);
+const stage = $('#stage');
+const backdrop = $('#panel-motion');
+const halo = $('#deadline-halo');
+const music = new Music($('#music'), $('#music-next'));
+const voice = $('#level-voice');
+const glyph = $('#signal');
+const feedback = $('#feedback');
+const labels = {follow:'FOLLOW', reverse:'REVERSE', double:'DOUBLE', echo:'ECHO', hold:'HOLD', 'reverse-double':'DOUBLE + REVERSE'};
+const lessons = {
+  follow:'Move in the arrow’s direction.',
+  reverse:'The striped panel means go the opposite direction.',
+  double:'Press the arrow’s direction twice before time runs out.',
+  echo:'Repeat your previous answer, not the last arrow.',
+  hold:'The white arrow means do nothing. Wait out the clock.',
+  'reverse-double':'Striped panel and double arrow: press the opposite direction twice.'
+};
+const callouts = {
+  hit:['NICE MOVE', 'CLEAN HIT', 'SHARP!', 'LOCKED IN', 'GOOD READ', 'RIGHT ON', 'SNAP!', 'DIRECT HIT', 'CRISP', 'DEAD ON', 'QUICK DRAW', 'NAILED IT'],
+  streak:['ON FIRE', 'IN THE ZONE', 'HOT HANDS', 'NO HESITATION', 'FULL SPEED', 'KEEP IT GOING', 'RHYTHM FOUND', 'UNBROKEN', 'PERFECT FLOW', 'COMBO UP', 'RELENTLESS', 'ALL YOU'],
+  mega:['UNSTOPPABLE', 'HYPERFOCUS', 'SUPERSONIC', 'OVERDRIVE', 'LEGENDARY', 'FLAWLESS RUN', 'BLINK AND MISS', 'NO LIMITS', 'ALL GAS', 'LIGHTS OUT'],
+  hold:['ICE COLD', 'PATIENCE WINS', 'HELD STEADY', 'STILL COUNTS', 'GOOD RESTRAINT', 'NO MOVE, GOOD MOVE'],
+  miss:['SIGNAL LOST ×', 'WRONG WAY ×', 'MISREAD ×', 'NOT THIS TIME ×', 'TOO LATE ×', 'RESET ×']
+};
+const glyphs = {left:'\ue802', up:'\ue804', right:'\ue803', down:'\ue800'};
+const doubleGlyphs = {left:'\ue805', up:'\ue807', right:'\ue806', down:'\ue801'};
+const offsets = {left:'translateX(-110vw)', up:'translateY(-110vh)', right:'translateX(110vw)', down:'translateY(110vh)'};
+let state = 'menu';
+let pausedFrom = 'playing';
+let challenge;
+let previous;
+let inputs = [];
+let cleared = 0;
+let streak = 0;
+let lives = 3;
+let round = 0;
+let level = 1;
+let deadline = 0;
+let remaining = 0;
+let roundLimit = 0;
+let frame;
+let pending;
+let toastTimer;
+let elapsed = 0;
+let activeSince = null;
+let bridgeTriggered = false;
+let muted = false;
+let tutorialEnabled = false;
+let best = 0;
+let lastCallout = '';
+const calloutDecks = new Map();
+const learned = new Set();
+try {
+  muted = localStorage.getItem('dash-muted') === 'true';
+  tutorialEnabled = localStorage.getItem('dash-tutorial') === 'true';
+  best = Number(localStorage.getItem('dash-best-seconds')) || 0;
+} catch {}
+$('#best').textContent = `${String(best)}S`;
+
+function updateTutorialToggle() {
+  $('#tutorial-toggle').textContent = `IN-GAME TUTORIAL ${tutorialEnabled ? 'ON' : 'OFF'}`;
+  $('#tutorial-toggle').setAttribute('aria-pressed', String(tutorialEnabled));
+}
+updateTutorialToggle();
+$('#tutorial-toggle').addEventListener('click', () => {
+  tutorialEnabled = !tutorialEnabled;
+  try { localStorage.setItem('dash-tutorial', String(tutorialEnabled)); } catch {}
+  updateTutorialToggle();
+});
+
+function runTime(now = performance.now()) {
+  return elapsed + (activeSince === null ? 0 : (now - activeSince) / 1000);
+}
+
+function startClock() {
+  if (activeSince === null) activeSince = performance.now();
+}
+
+function stopClock() {
+  if (activeSince !== null) {
+    elapsed = runTime();
+    activeSince = null;
+  }
+}
+
+function nextCallout(tier) {
+  let deck = calloutDecks.get(tier);
+  if (!deck?.length) {
+    deck = [...callouts[tier]];
+    for (let index = deck.length - 1; index > 0; index--) {
+      const swap = Math.floor(Math.random() * (index + 1));
+      [deck[index], deck[swap]] = [deck[swap], deck[index]];
+    }
+    if (deck.at(-1) === lastCallout) [deck[0], deck[deck.length - 1]] = [deck.at(-1), deck[0]];
+    calloutDecks.set(tier, deck);
+  }
+  lastCallout = deck.pop();
+  return lastCallout;
+}
+
+function updateHalo() {
+  const progress = 1 - remaining / roundLimit;
+  const edge = Math.min(innerWidth, innerHeight);
+  const reach = matchMedia('(prefers-reduced-motion: reduce)').matches ? edge * .15 : edge * (.09 + progress * .12);
+  const warningWindow = Math.min(900, Math.max(600, roundLimit * .35));
+  const danger = Math.max(0, Math.min(1, (warningWindow - remaining) / (warningWindow * .55)));
+  halo.style.setProperty('--halo-reach', `${Math.round(reach)}px`);
+  halo.style.setProperty('--halo-opacity', String(.38 + progress * .2));
+  halo.style.setProperty('--halo-danger', String(danger));
+}
+
+function showToast(title, description) {
+  clearTimeout(toastTimer);
+  $('#toast-title').textContent = title;
+  $('#toast-description').textContent = description;
+  $('#game-toast').hidden = false;
+  toastTimer = setTimeout(() => { $('#game-toast').hidden = true; }, 2400);
+}
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  $('#game-toast').hidden = true;
+}
+
+function setSound() {
+  $$('.sound-toggle').forEach((button) => {
+    button.setAttribute('aria-pressed', String(!muted));
+    button.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
+    button.textContent = button.closest('.menu') ? `SOUND ${muted ? 'OFF ◌' : 'ON ◉'}` : muted ? '◌' : '◉';
+  });
+  music.muted = muted;
+  if (muted) voice.pause();
+  if (muted || !['playing', 'transition'].includes(state)) music.pause();
+  else music.play();
+}
+setSound();
+$$('.sound-toggle').forEach((button) => button.addEventListener('click', () => {
+  muted = !muted;
+  try { localStorage.setItem('dash-muted', String(muted)); } catch {}
+  setSound();
+}));
+
+function showMenu() {
+  cancelAnimationFrame(frame);
+  clearTimeout(pending);
+  hideToast();
+  stopClock();
+  music.reset();
+  voice.pause();
+  voice.currentTime = 0;
+  state = 'menu';
+  $('#menu').hidden = false;
+  $('#results').hidden = true;
+  $('#hud').hidden = true;
+  $('#playfield-bottom').hidden = true;
+  $('#in-game-actions').hidden = true;
+  $('#touch-controls').hidden = true;
+  $('#best').textContent = `${String(best)}S`;
+  $('#start').focus();
+}
+
+function startRun() {
+  clearTimeout(pending);
+  hideToast();
+  cancelAnimationFrame(frame);
+  stopClock();
+  elapsed = 0;
+  bridgeTriggered = false;
+  learned.clear();
+  voice.pause();
+  voice.currentTime = 0;
+  cleared = 0;
+  streak = 0;
+  lastCallout = '';
+  calloutDecks.clear();
+  lives = 3;
+  round = 0;
+  level = 1;
+  previous = null;
+  stage.dataset.level = '1';
+  $('#level-label').textContent = '1 / DASH';
+  $('#seconds').textContent = '0S';
+  $('#cleared').textContent = '0 ARROWS CLEARED';
+  $('#streak').textContent = 'STREAK 0×';
+  $('#lives').textContent = '◆ ◆ ◆';
+  $('#lives').setAttribute('aria-label', '3 lives remaining');
+  $('#menu').hidden = true;
+  $('#results').hidden = true;
+  $('#hud').hidden = false;
+  $('#playfield-bottom').hidden = false;
+  $('#in-game-actions').hidden = false;
+  $('#touch-controls').hidden = false;
+  music.reset();
+  state = 'playing';
+  showRound();
+  if (!muted) {
+    music.duck();
+    voice.src = 'audio/dash.mp3';
+    voice.play().catch(() => {});
+  }
+}
+
+function showRound() {
+  if (state !== 'playing') return;
+  round++;
+  const seconds = runTime();
+  challenge = nextChallenge(seconds, previous);
+  previous = challenge;
+  inputs = [];
+  remaining = roundDuration(challenge.duration, level, seconds);
+  roundLimit = remaining;
+  updateHalo();
+  $('#seconds').textContent = `${String(Math.floor(seconds))}S`;
+  stage.dataset.direction = challenge.direction;
+  stage.dataset.palette = String((round - 1) % 8);
+  stage.dataset.type = challenge.type;
+  stage.dataset.result = '';
+  glyph.innerHTML = `<span class="glyph">${challenge.type === 'echo' ? '\ue80d' : ['double', 'reverse-double'].includes(challenge.type) ? doubleGlyphs[challenge.direction] : glyphs[challenge.direction]}</span>`;
+  feedback.textContent = '';
+  $('#round').textContent = `ROUND ${String(round)}`;
+  $('#cue').textContent = `${labels[challenge.type]} / ${challenge.type === 'echo' || challenge.type === 'hold' ? 'WAIT' : challenge.direction.toUpperCase()}`;
+  $('#pace').textContent = `${Math.floor(runTime())}S / ${level === 4 ? 'CLIMAX' : bridgeTriggered ? 'BRIDGE TO MEGA DASH' : `${Math.round(126 * levels[level - 1].rate)} BPM`}`;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const movement = offsets[challenge.direction];
+    const options = {duration:300, easing:'cubic-bezier(.16,1,.3,1)'};
+    backdrop.animate([{transform:movement}, {transform:'translate(0, 0)'}], options);
+    glyph.animate([{transform:`${movement} rotate(-7deg)`}, {transform:'rotate(-7deg)'}], options);
+  }
+  if (tutorialEnabled && !learned.has(challenge.type)) {
+    learned.add(challenge.type);
+    showToast(`NEW SIGNAL / ${labels[challenge.type]}`, lessons[challenge.type]);
+  }
+  deadline = performance.now() + remaining;
+  startClock();
+  setSound();
+  frame = requestAnimationFrame(tick);
+}
+
+function tick(now) {
+  if (state !== 'playing') return;
+  const time = runTime(now);
+  $('#seconds').textContent = `${String(Math.floor(time))}S`;
+  if (level < 3 && time >= levels[level].time) promote(level + 1);
+  if (level === 3 && time >= 44 && !bridgeTriggered) {
+    bridgeTriggered = true;
+    music.cueBridge(() => promote(4));
+  }
+  if (level === 3 && time >= 60 && (muted || music.element.paused)) promote(4);
+  $('#pace').textContent = `${Math.floor(time)}S / ${level === 4 ? 'CLIMAX' : bridgeTriggered ? 'BRIDGE TO MEGA DASH' : `${Math.round(126 * levels[level - 1].rate)} BPM`}`;
+  remaining = Math.max(0, deadline - now);
+  updateHalo();
+  if (remaining <= 0) resolve(timeout(challenge, inputs));
+  else frame = requestAnimationFrame(tick);
+}
+
+function nextAfterFeedback() {
+  pending = setTimeout(() => {
+    pending = null;
+    if (lives === 0) finish();
+    else { state = 'playing'; showRound(); }
+  }, 330);
+}
+
+function resolve(result) {
+  if (state !== 'playing') return;
+  state = 'transition';
+  cancelAnimationFrame(frame);
+  stage.dataset.result = result === 'correct' ? 'good' : 'bad';
+  if (result === 'correct') {
+    cleared++;
+    streak++;
+    $('#cleared').textContent = `${String(cleared)} ARROWS CLEARED`;
+    $('#streak').textContent = `STREAK ${String(streak)}×`;
+    const tier = challenge.type === 'hold' ? 'hold' : streak >= 8 ? 'mega' : streak >= 3 ? 'streak' : 'hit';
+    feedback.textContent = nextCallout(tier);
+    music.tone(440 + Math.min(streak, 12) * 45);
+  } else {
+    lives--;
+    streak = 0;
+    $('#streak').textContent = 'STREAK 0×';
+    $('#lives').textContent = `${'◆ '.repeat(lives)}${'◇ '.repeat(3 - lives)}`.trim();
+    $('#lives').setAttribute('aria-label', `${lives} lives remaining`);
+    feedback.textContent = nextCallout('miss');
+    music.tone(160, .23);
+  }
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const movement = result === 'correct' ? offsets[inputs.at(-1) ?? challenge.direction] : 'translateX(-18px)';
+    const options = {duration:310, easing:'ease-in'};
+    backdrop.animate([{transform:'translate(0, 0)'}, {transform:movement, offset:.8}, {transform:result === 'correct' ? movement : 'translateX(0)'}], options);
+    glyph.animate([{transform:'rotate(-7deg)'}, {transform:`${movement} rotate(-7deg)`, offset:.8}, {transform:result === 'correct' ? `${movement} rotate(-7deg)` : 'rotate(-7deg)'}], options);
+  }
+  nextAfterFeedback();
+}
+
+function promote(nextLevel) {
+  if (!['playing', 'transition'].includes(state) || nextLevel <= level) return;
+  level = nextLevel;
+  if (level === 4) music.clearBridge();
+  music.setLevel(level);
+  stage.dataset.level = String(level);
+  $('#level-label').textContent = `${String(level)} / ${levels[level - 1].name}`;
+  showToast(`LEVEL ${String(level)} / ${levels[level - 1].name}`, level === 4 ? 'THE DROP IS YOURS.' : `${levels[level - 1].time} SECONDS SURVIVED`);
+  if (!muted) {
+    music.duck();
+    voice.src = `audio/${level === 2 ? 'rush' : level === 3 ? 'overdrive' : 'mega-dash'}.mp3`;
+    voice.play().catch(() => {});
+  }
+}
+
+function finish() {
+  hideToast();
+  stopClock();
+  state = 'over';
+  music.reset();
+  voice.pause();
+  voice.currentTime = 0;
+  const seconds = Math.floor(elapsed);
+  const newBest = seconds > best;
+  if (newBest) {
+    best = seconds;
+    try { localStorage.setItem('dash-best-seconds', String(best)); } catch {}
+  }
+  $('#final-seconds').textContent = `${String(seconds)}S`;
+  $('#final-cleared').textContent = `${String(cleared)} ARROWS CLEARED`;
+  $('#result-message').textContent = newBest ? `New best time! ${best} seconds survived.` : `Best time: ${best} seconds. Run it back?`;
+  $('#results').hidden = false;
+  $('#again').focus();
+}
+
+function input(direction) {
+  if (state !== 'playing') return;
+  inputs.push(direction);
+  const result = answer(challenge, inputs);
+  if (result === 'pending') music.tone(340, .06);
+  else resolve(result);
+}
+
+function suspend() {
+  if (!['playing', 'transition'].includes(state)) return;
+  pausedFrom = state;
+  stopClock();
+  if (state === 'playing') remaining = Math.max(0, deadline - performance.now());
+  cancelAnimationFrame(frame);
+  clearTimeout(pending);
+  state = 'paused';
+  music.pause();
+  voice.pause();
+}
+
+function resumeFromHidden() {
+  if (state !== 'paused') return;
+  state = pausedFrom;
+  startClock();
+  setSound();
+  if (!muted && voice.currentTime > 0 && voice.currentTime < voice.duration) voice.play().catch(() => {});
+  if (state === 'playing') {
+    deadline = performance.now() + remaining;
+    frame = requestAnimationFrame(tick);
+  } else nextAfterFeedback();
+}
+
+$('#start').addEventListener('click', startRun);
+$('#again').addEventListener('click', startRun);
+$('#back-menu').addEventListener('click', showMenu);
+$('#howto').addEventListener('click', () => { $('#help').hidden = false; $('#close-help').focus(); });
+$('#close-help').addEventListener('click', () => { $('#help').hidden = true; $('#howto').focus(); });
+const keyDirections = {ArrowLeft:'left', ArrowUp:'up', ArrowRight:'right', ArrowDown:'down', a:'left', w:'up', d:'right', s:'down'};
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    if (!$('#help').hidden) $('#close-help').click();
+    return;
+  }
+  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  const direction = keyDirections[event.key] ?? keyDirections[event.key.toLowerCase()];
+  if (direction && ['playing', 'transition'].includes(state)) {
+    event.preventDefault();
+    input(direction);
+  }
+});
+$('#touch-controls').addEventListener('click', (event) => {
+  const direction = event.target.closest('[data-direction]')?.dataset.direction;
+  if (direction) input(direction);
+});
+let swipeStart;
+stage.addEventListener('pointerdown', (event) => { swipeStart = {x:event.clientX, y:event.clientY}; });
+stage.addEventListener('pointerup', (event) => {
+  if (!swipeStart) return;
+  const dx = event.clientX - swipeStart.x;
+  const dy = event.clientY - swipeStart.y;
+  swipeStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return;
+  input(Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up');
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (['playing', 'transition'].includes(state)) suspend();
+    else music.pause();
+  } else if (state === 'paused') resumeFromHidden();
+});
