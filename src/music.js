@@ -46,17 +46,13 @@ export class Music {
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
       this.context = new Audio();
-      this.filter = this.context.createBiquadFilter();
-      this.filter.type = 'lowpass';
-      this.filter.frequency.value = 18000;
-      this.master = this.context.createGain();
-      this.master.gain.value = .8;
       this.duckGain = this.context.createGain();
-      this.filter.connect(this.master).connect(this.duckGain).connect(this.context.destination);
+      this.duckGain.gain.value = .8;
+      this.duckGain.connect(this.context.destination);
       this.gains = this.tracks.map((track, index) => {
         const gain = this.context.createGain();
         gain.gain.value = index === 0 ? 1 : 0;
-        this.context.createMediaElementSource(track).connect(gain).connect(this.filter);
+        this.context.createMediaElementSource(track).connect(gain).connect(this.duckGain);
         return gain;
       });
     } catch {
@@ -145,9 +141,9 @@ export class Music {
     this.voice = source;
     const now = this.context.currentTime;
     const gain = this.duckGain.gain;
-    gain.linearRampToValueAtTime(.3, now + .08);
-    gain.setValueAtTime(.3, now + Math.max(.08, buffer.duration - .15));
-    gain.linearRampToValueAtTime(1, now + buffer.duration + .15);
+    gain.linearRampToValueAtTime(.65, now + .08);
+    gain.setValueAtTime(.65, now + Math.max(.08, buffer.duration - .15));
+    gain.linearRampToValueAtTime(.8, now + buffer.duration + .15);
     source.start(now);
   }
 
@@ -160,7 +156,7 @@ export class Music {
     if (this.context) {
       const now = this.context.currentTime;
       this.duckGain.gain.cancelScheduledValues(now);
-      this.duckGain.gain.setValueAtTime(1, now);
+      this.duckGain.gain.setValueAtTime(.8, now);
     }
   }
 
@@ -185,7 +181,7 @@ export class Music {
       incoming.src = `audio/${clip}.mp3`;
       incoming.load();
       if (!await ready || generation !== this.generation) return;
-      incoming.playbackRate = levels[this.level - 1].rate;
+      incoming.playbackRate = levels[clip === 'mega' ? 3 : this.level - 1].rate;
       await Promise.race([incoming.play(), new Promise((_, reject) => setTimeout(() => reject(new Error('Audio playback unavailable')), 3500))]);
       if (generation !== this.generation) { incoming.pause(); return; }
       clearTimeout(this.fadeTimeout);
@@ -239,22 +235,6 @@ export class Music {
 
   setLevel(level) {
     this.level = level;
-    this.tracks.forEach((track) => { track.playbackRate = levels[level - 1].rate; });
-    if (!this.context) return;
-    const now = this.context.currentTime;
-    this.filter.frequency.cancelScheduledValues(now);
-    this.master.gain.cancelScheduledValues(now);
-    this.filter.frequency.setValueAtTime(Math.max(100, this.filter.frequency.value), now);
-    this.master.gain.setValueAtTime(this.master.gain.value, now);
-    if (level > 1 && !this.muted) {
-      this.filter.frequency.exponentialRampToValueAtTime(500, now + .22);
-      this.filter.frequency.exponentialRampToValueAtTime(18000, now + 1.6);
-      this.master.gain.linearRampToValueAtTime(.4, now + .22);
-      this.master.gain.linearRampToValueAtTime(.8, now + 1.6);
-    } else {
-      this.filter.frequency.setValueAtTime(18000, now);
-      this.master.gain.setValueAtTime(.8, now);
-    }
   }
 
   schedule() {

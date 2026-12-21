@@ -199,6 +199,8 @@ function startRun() {
   $('#touch-controls').hidden = false;
   music.reset();
   state = 'playing';
+  document.documentElement.classList.add('in-run');
+  setSound();
   showRound();
   music.announce('dash');
 }
@@ -224,7 +226,7 @@ function showRound() {
   feedback.textContent = '';
   $('#round').textContent = `ROUND ${String(round)}`;
   $('#cue').textContent = challenge.type === 'echo' ? 'ECHO / REPEAT' : challenge.type === 'hold' ? 'HOLD / WAIT' : `${labels[challenge.type]} / ${challenge.direction.toUpperCase()}`;
-  $('#pace').textContent = `${Math.floor(runTime())}S / ${level === 4 ? 'CLIMAX' : bridgeTriggered ? 'BRIDGE TO MEGA DASH' : `${Math.round(126 * levels[level - 1].rate)} BPM`}`;
+  $('#pace').textContent = `${Math.floor(runTime())}S / ${level === 4 ? 'CLIMAX' : bridgeTriggered ? 'BRIDGE TO MEGA DASH' : `${Math.round(126 * music.element.playbackRate)} BPM`}`;
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const movement = offsets[challenge.direction];
     const options = {duration:300, easing:'cubic-bezier(.16,1,.3,1)'};
@@ -236,7 +238,6 @@ function showRound() {
   }
   deadline = performance.now() + remaining;
   startClock();
-  setSound();
   frame = requestAnimationFrame(tick);
 }
 
@@ -250,7 +251,7 @@ function tick(now) {
     music.cueBridge(() => promote(4));
   }
   if (level === 3 && time >= 60 && (muted || music.element.paused)) promote(4);
-  $('#pace').textContent = `${Math.floor(time)}S / ${level === 4 ? 'CLIMAX' : bridgeTriggered ? 'BRIDGE TO MEGA DASH' : `${Math.round(126 * levels[level - 1].rate)} BPM`}`;
+  $('#pace').textContent = `${Math.floor(time)}S / ${level === 4 ? 'CLIMAX' : bridgeTriggered ? 'BRIDGE TO MEGA DASH' : `${Math.round(126 * music.element.playbackRate)} BPM`}`;
   remaining = Math.max(0, deadline - now);
   updateHalo();
   if (remaining <= 0) resolve(timeout(challenge, inputs));
@@ -311,6 +312,7 @@ function finish() {
   hideToast();
   stopClock();
   state = 'over';
+  document.documentElement.classList.remove('in-run');
   music.reset();
   const seconds = Math.floor(elapsed);
   const newBest = seconds > best;
@@ -377,21 +379,54 @@ $('#touch-controls').addEventListener('click', (event) => {
   const direction = event.target.closest('[data-direction]')?.dataset.direction;
   if (direction) input(direction);
 });
-let swipeStart;
-for (const type of ['gesturestart', 'gesturechange']) {
-  document.addEventListener(type, (event) => event.preventDefault(), {passive:false});
+function isInRun() {
+  return state === 'playing' || state === 'transition';
 }
-stage.addEventListener('pointerdown', (event) => {
-  if (event.isPrimary && !event.target.closest('button')) swipeStart = {x:event.clientX, y:event.clientY};
-});
-stage.addEventListener('pointercancel', () => { swipeStart = null; });
-stage.addEventListener('pointerup', (event) => {
-  if (!event.isPrimary || !swipeStart) return;
-  const dx = event.clientX - swipeStart.x;
-  const dy = event.clientY - swipeStart.y;
-  swipeStart = null;
+
+function swipe(start, x, y) {
+  const dx = x - start.x;
+  const dy = y - start.y;
   if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return;
   input(Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up');
+}
+
+let touchStart;
+const cancelable = {passive:false};
+stage.addEventListener('touchstart', (event) => {
+  if (!isInRun()) return;
+  event.preventDefault();
+  const t = event.touches[0];
+  touchStart = event.touches.length === 1 ? {x:t.clientX, y:t.clientY, button:event.target.closest('button')} : null;
+}, cancelable);
+stage.addEventListener('touchmove', (event) => {
+  if (isInRun()) event.preventDefault();
+}, cancelable);
+stage.addEventListener('touchend', (event) => {
+  if (!isInRun()) return;
+  event.preventDefault();
+  const start = touchStart;
+  touchStart = null;
+  if (!start || event.touches.length) return;
+  const t = event.changedTouches[0];
+  if (!start.button) swipe(start, t.clientX, t.clientY);
+  else if (document.elementFromPoint(t.clientX, t.clientY)?.closest('button') === start.button) start.button.click();
+}, cancelable);
+stage.addEventListener('touchcancel', () => { touchStart = null; });
+for (const type of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) {
+  document.addEventListener(type, (event) => { if (isInRun()) event.preventDefault(); }, {capture:true, passive:false});
+}
+stage.addEventListener('wheel', (event) => {
+  if (isInRun() && event.ctrlKey) event.preventDefault();
+}, cancelable);
+let pointerStart;
+stage.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'touch' && event.isPrimary && !event.target.closest('button')) pointerStart = {x:event.clientX, y:event.clientY};
+});
+stage.addEventListener('pointercancel', () => { pointerStart = null; });
+stage.addEventListener('pointerup', (event) => {
+  if (event.pointerType === 'touch' || !event.isPrimary || !pointerStart) return;
+  swipe(pointerStart, event.clientX, event.clientY);
+  pointerStart = null;
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {

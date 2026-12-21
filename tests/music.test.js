@@ -42,7 +42,7 @@ test('announcements duck the soundtrack without pausing it', async () => {
   const {music, track, events} = voiceMixer(Promise.resolve({duration:2}));
   await music.announce('dash');
   assert.equal(track.paused, false);
-  assert.deepEqual(events, [['duck', .3, 10.08], ['duck', 1, 12.15], ['voice', 10]]);
+  assert.deepEqual(events, [['duck', .65, 10.08], ['duck', .8, 12.15], ['voice', 10]]);
   music.pause();
   assert.deepEqual(events.at(-1), ['stop']);
 });
@@ -53,4 +53,12 @@ test('pausing cancels an announcement that is still loading', async () => {
   music.pause();
   await pending;
   assert.deepEqual(events, []);
+});
+
+test('promoting to Rush never reconfigures the playing track', () => {
+  const track = Object.freeze({currentTime:20, playbackRate:1, paused:false});
+  const music = new Music(track, track);
+  music.setLevel(2);
+  assert.equal(music.element, track);
+  assert.equal(music.level, 2);
 });
