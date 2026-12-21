@@ -25,7 +25,7 @@ jobs:
       - run: npm run check
       - run: |
           mkdir public
-          cp index.html policy.html style.css CNAME robots.txt sitemap.xml public/
+          cp index.html policy.html style.css CNAME robots.txt sitemap.xml site.webmanifest public/
           cp -R audio font img src public/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

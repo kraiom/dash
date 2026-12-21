@@ -7,12 +7,13 @@ test('levels unlock at 20, 40 and 60 seconds of active play', () => {
   assert.deepEqual(levels.map((level) => level.name), ['DASH', 'RUSH', 'OVERDRIVE', 'MEGA DASH']);
 });
 
-test('pre-mega challenges gain half a second, then the pace accelerates', () => {
-  for (const level of [1, 2, 3]) {
-    assert.equal(roundDuration(2000, level, 59.9) - roundDuration(2000, level, 60), 500);
+test('response windows follow the smooth curve and approach the 1175ms floor', () => {
+  assert.deepEqual([0, 60, 75, 120, 600].map(roundDuration), [2500, 1678, 1570, 1366, 1175]);
+});
+
+test('level transitions do not introduce a jump in the clock', () => {
+  for (const {time} of levels.slice(1)) {
+    const change = roundDuration(time - .1) - roundDuration(time);
+    assert.ok(change >= 0 && change <= 3);
   }
-  assert.equal(roundDuration(2000, 1, 0), 2500);
-  assert.ok(roundDuration(2000, 4, 60) < roundDuration(2000, 3, 59.9));
-  assert.equal(roundDuration(1600, 4, 60), 1392);
-  assert.equal(roundDuration(1035, 4, 120), 900);
 });

@@ -12,6 +12,7 @@ export const sections = {
 };
 
 const clipBars = {intro:24, verse:16, bridge:8, mega:48, cycle:32};
+const announcements = ['dash', 'rush', 'overdrive', 'mega-dash'];
 
 export function nextBar(time) {
   return Math.ceil((time + .05) / bar) * bar;
@@ -29,6 +30,7 @@ export class Music {
     this.bridgeQueued = false;
     this.bridgePlaying = false;
     this.generation = 0;
+    this.voiceRequest = 0;
   }
 
   get element() {
@@ -49,7 +51,8 @@ export class Music {
       this.filter.frequency.value = 18000;
       this.master = this.context.createGain();
       this.master.gain.value = .8;
-      this.filter.connect(this.master).connect(this.context.destination);
+      this.duckGain = this.context.createGain();
+      this.filter.connect(this.master).connect(this.duckGain).connect(this.context.destination);
       this.gains = this.tracks.map((track, index) => {
         const gain = this.context.createGain();
         gain.gain.value = index === 0 ? 1 : 0;
@@ -66,11 +69,15 @@ export class Music {
     this.initialize();
     this.context?.resume().catch(() => {});
     this.element.play().catch(() => {});
+    if (this.context && !this.voices) {
+      this.voices = Object.fromEntries(announcements.map((name) => [name, this.loadVoice(name)]));
+    }
     if (!this.interval) this.interval = setInterval(() => this.update(), 40);
   }
 
   pause() {
     this.generation++;
+    this.stopVoice();
     this.tracks.forEach((track) => track.pause());
     clearInterval(this.interval);
     clearTimeout(this.fadeTimeout);
@@ -112,13 +119,49 @@ export class Music {
     this.onDrop = null;
   }
 
-  duck() {
-    if (!this.context) return;
+  async loadVoice(name) {
+    try {
+      const response = await fetch(`audio/${name}.mp3`);
+      if (!response.ok) return null;
+      return await this.context.decodeAudioData(await response.arrayBuffer());
+    } catch {
+      return null;
+    }
+  }
+
+  async announce(name) {
+    if (this.muted || !this.voices) return;
+    this.stopVoice();
+    const request = this.voiceRequest;
+    const buffer = await this.voices[name];
+    if (!buffer || request !== this.voiceRequest || this.muted || this.context.state !== 'running') return;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.context.destination);
+    source.onended = () => {
+      source.disconnect();
+      if (this.voice === source) this.voice = null;
+    };
+    this.voice = source;
     const now = this.context.currentTime;
-    this.master.gain.cancelScheduledValues(now);
-    this.master.gain.setValueAtTime(this.master.gain.value, now);
-    this.master.gain.linearRampToValueAtTime(.24, now + .08);
-    this.master.gain.linearRampToValueAtTime(.8, now + 1.7);
+    const gain = this.duckGain.gain;
+    gain.linearRampToValueAtTime(.3, now + .08);
+    gain.setValueAtTime(.3, now + Math.max(.08, buffer.duration - .15));
+    gain.linearRampToValueAtTime(1, now + buffer.duration + .15);
+    source.start(now);
+  }
+
+  stopVoice() {
+    this.voiceRequest++;
+    if (this.voice) {
+      this.voice.stop();
+      this.voice = null;
+    }
+    if (this.context) {
+      const now = this.context.currentTime;
+      this.duckGain.gain.cancelScheduledValues(now);
+      this.duckGain.gain.setValueAtTime(1, now);
+    }
   }
 
   waitFor(track, event, timeout) {
@@ -234,7 +277,7 @@ export class Music {
     oscillator.frequency.exponentialRampToValueAtTime(48, time + .15);
     gain.gain.setValueAtTime(.09, time);
     gain.gain.exponentialRampToValueAtTime(.001, time + .18);
-    oscillator.connect(gain).connect(this.context.destination);
+    oscillator.connect(gain).connect(this.duckGain);
     oscillator.start(time);
     oscillator.stop(time + .18);
   }
@@ -253,7 +296,7 @@ export class Music {
     filter.frequency.value = 6500;
     gain.gain.setValueAtTime(this.level === 4 ? .045 : .025, time);
     gain.gain.exponentialRampToValueAtTime(.001, time + .055);
-    source.connect(filter).connect(gain).connect(this.context.destination);
+    source.connect(filter).connect(gain).connect(this.duckGain);
     source.start(time);
     source.stop(time + .055);
   }

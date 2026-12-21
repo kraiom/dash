@@ -1,4 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Dash logo">
-  <rect width="100" height="100" fill="#E7E737"/>
-  <path d="M26 15V685Q26 692 30.0 696.0Q34 700 41 700H238Q304 700 354.5 675.0Q405 650 433.0 604.5Q461 559 461 500V200Q461 141 433.0 95.5Q405 50 354.5 25.0Q304 0 238 0H41Q34 0 30.0 4.0Q26 8 26 15ZM220 161 234 162Q250 163 261.0 177.0Q272 191 273 213V488Q273 511 262.0 525.0Q251 539 233 539H220Q214 539 214 533V167Q214 161 220 161Z" transform="translate(26.1 84.3) scale(.098 -.098)" fill="#111111" stroke="#f6f5f1" stroke-width="33" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Dash double chevron">
+  <defs>
+    <symbol id="double-up" viewBox="28 -12 587 565" preserveAspectRatio="none">
+      <g transform="translate(0 611) scale(1 -1)" stroke-linejoin="round">
+        <path d="M600 118Q600 111 594 105L566 77Q561 72 554 72Q547 72 541 77L321 296L102 77Q97 72 89 72Q81 72 76 77L49 105Q43 111 43 118Q43 125 49 131L309 391Q314 396 321 396Q328 396 334 391L594 131Q600 125 600 118Z" fill="#e7e737" stroke="#e7e737" stroke-width="18"/>
+        <path id="crown" paint-order="stroke fill" d="M600 332Q600 325 594 319L566 291Q561 286 554 286Q547 286 541 291L321 511L102 291Q97 286 89 286Q81 286 76 291L49 319Q43 325 43 332Q43 339 49 345L309 605Q314 611 321 611Q328 611 334 605L594 345Q600 339 600 332Z" fill="#111"/>
+        <use href="#crown" stroke="#f6f5f1" stroke-width="22"/>
+      </g>
+    </symbol>
+  </defs>
+  <rect width="128" height="128" fill="#e7e737"/>
+  <rect class="tile" x="14" y="14" width="100" height="100" fill="#111"/>
+  <use class="emblem" href="#double-up" x="28" y="28" width="72" height="72"/>
+  <style>@media(max-width:32px){.tile{x:6px;y:6px;width:116px;height:116px}.emblem{x:15px;y:15px;width:98px;height:98px}use[href="#crown"]{stroke-width:58px}}</style>
 </svg>

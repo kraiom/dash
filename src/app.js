@@ -8,17 +8,18 @@ const stage = $('#stage');
 const backdrop = $('#panel-motion');
 const halo = $('#deadline-halo');
 const music = new Music($('#music'), $('#music-next'));
-const voice = $('#level-voice');
 const glyph = $('#signal');
 const feedback = $('#feedback');
-const labels = {follow:'FOLLOW', reverse:'REVERSE', double:'DOUBLE', echo:'ECHO', hold:'HOLD', 'reverse-double':'DOUBLE + REVERSE'};
+const labels = {follow:'FOLLOW', reverse:'REVERSE', double:'DOUBLE', echo:'ECHO', hold:'HOLD', 'reverse-double':'DOUBLE + REVERSE', turn:'TURN', decoy:'DECOY'};
 const lessons = {
   follow:'Move in the arrow’s direction.',
   reverse:'The striped panel means go the opposite direction.',
   double:'Press the arrow’s direction twice before time runs out.',
   echo:'Repeat your previous answer, not the last arrow.',
-  hold:'The white arrow means do nothing. Wait out the clock.',
-  'reverse-double':'Striped panel and double arrow: press the opposite direction twice.'
+  hold:'White arrow? Wait out the clock, even if it has a Turn or Decoy marker.',
+  'reverse-double':'Striped panel and double arrow: press the opposite direction twice.',
+  turn:'Press 90° clockwise from the arrow. Up becomes right.',
+  decoy:'The bar blocks the shown direction. Press any of the other three.'
 };
 const callouts = {
   hit:['NICE MOVE', 'CLEAN HIT', 'SHARP!', 'LOCKED IN', 'GOOD READ', 'RIGHT ON', 'SNAP!', 'DIRECT HIT', 'CRISP', 'DEAD ON', 'QUICK DRAW', 'NAILED IT'],
@@ -29,7 +30,13 @@ const callouts = {
 };
 const glyphs = {left:'\ue802', up:'\ue804', right:'\ue803', down:'\ue800'};
 const doubleGlyphs = {left:'\ue805', up:'\ue807', right:'\ue806', down:'\ue801'};
-const offsets = {left:'translateX(-110vw)', up:'translateY(-110vh)', right:'translateX(110vw)', down:'translateY(110vh)'};
+const offsets = {left:'-110vw 0', up:'0 -110vh', right:'110vw 0', down:'0 110vh'};
+
+function animatePanel(keyframes, options) {
+  const start = document.timeline.currentTime;
+  backdrop.animate(keyframes, options).startTime = start;
+  glyph.animate(keyframes, options).startTime = start;
+}
 let state = 'menu';
 let pausedFrom = 'playing';
 let challenge;
@@ -134,7 +141,6 @@ function setSound() {
     button.textContent = button.closest('.menu') ? `SOUND ${muted ? 'OFF ◌' : 'ON ◉'}` : muted ? '◌' : '◉';
   });
   music.muted = muted;
-  if (muted) voice.pause();
   if (muted || !['playing', 'transition'].includes(state)) music.pause();
   else music.play();
 }
@@ -151,8 +157,6 @@ function showMenu() {
   hideToast();
   stopClock();
   music.reset();
-  voice.pause();
-  voice.currentTime = 0;
   state = 'menu';
   $('#menu').hidden = false;
   $('#results').hidden = true;
@@ -172,8 +176,6 @@ function startRun() {
   elapsed = 0;
   bridgeTriggered = false;
   learned.clear();
-  voice.pause();
-  voice.currentTime = 0;
   cleared = 0;
   streak = 0;
   lastCallout = '';
@@ -198,11 +200,7 @@ function startRun() {
   music.reset();
   state = 'playing';
   showRound();
-  if (!muted) {
-    music.duck();
-    voice.src = 'audio/dash.mp3';
-    voice.play().catch(() => {});
-  }
+  music.announce('dash');
 }
 
 function showRound() {
@@ -212,7 +210,7 @@ function showRound() {
   challenge = nextChallenge(seconds, previous);
   previous = challenge;
   inputs = [];
-  remaining = roundDuration(challenge.duration, level, seconds);
+  remaining = roundDuration(seconds);
   roundLimit = remaining;
   updateHalo();
   $('#seconds').textContent = `${String(Math.floor(seconds))}S`;
@@ -220,16 +218,17 @@ function showRound() {
   stage.dataset.palette = String((round - 1) % 8);
   stage.dataset.type = challenge.type;
   stage.dataset.result = '';
-  glyph.innerHTML = `<span class="glyph">${challenge.type === 'echo' ? '\ue80d' : ['double', 'reverse-double'].includes(challenge.type) ? doubleGlyphs[challenge.direction] : glyphs[challenge.direction]}</span>`;
+  const symbol = challenge.type === 'echo' ? '\ue80d' : ['double', 'reverse-double'].includes(challenge.type) ? doubleGlyphs[challenge.direction] : glyphs[challenge.direction];
+  const marker = challenge.marker ? `<svg class="cue-marker" viewBox="0 0 100 100"><use href="#marker-${challenge.marker}"/></svg>` : '';
+  glyph.innerHTML = `<span class="glyph">${symbol}${marker}</span>`;
   feedback.textContent = '';
   $('#round').textContent = `ROUND ${String(round)}`;
-  $('#cue').textContent = `${labels[challenge.type]} / ${challenge.type === 'echo' || challenge.type === 'hold' ? 'WAIT' : challenge.direction.toUpperCase()}`;
+  $('#cue').textContent = challenge.type === 'echo' ? 'ECHO / REPEAT' : challenge.type === 'hold' ? 'HOLD / WAIT' : `${labels[challenge.type]} / ${challenge.direction.toUpperCase()}`;
   $('#pace').textContent = `${Math.floor(runTime())}S / ${level === 4 ? 'CLIMAX' : bridgeTriggered ? 'BRIDGE TO MEGA DASH' : `${Math.round(126 * levels[level - 1].rate)} BPM`}`;
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const movement = offsets[challenge.direction];
     const options = {duration:300, easing:'cubic-bezier(.16,1,.3,1)'};
-    backdrop.animate([{transform:movement}, {transform:'translate(0, 0)'}], options);
-    glyph.animate([{transform:`${movement} rotate(-7deg)`}, {transform:'rotate(-7deg)'}], options);
+    animatePanel([{translate:movement}, {translate:'0 0'}], options);
   }
   if (tutorialEnabled && !learned.has(challenge.type)) {
     learned.add(challenge.type);
@@ -271,6 +270,7 @@ function resolve(result) {
   state = 'transition';
   cancelAnimationFrame(frame);
   stage.dataset.result = result === 'correct' ? 'good' : 'bad';
+  if (challenge.type === 'decoy' && result === 'correct') previous = {...challenge, expected:[inputs[0]]};
   if (result === 'correct') {
     cleared++;
     streak++;
@@ -289,10 +289,9 @@ function resolve(result) {
     music.tone(160, .23);
   }
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const movement = result === 'correct' ? offsets[inputs.at(-1) ?? challenge.direction] : 'translateX(-18px)';
+    const movement = result === 'correct' ? offsets[inputs.at(-1) ?? challenge.direction] : '-18px 0';
     const options = {duration:310, easing:'ease-in'};
-    backdrop.animate([{transform:'translate(0, 0)'}, {transform:movement, offset:.8}, {transform:result === 'correct' ? movement : 'translateX(0)'}], options);
-    glyph.animate([{transform:'rotate(-7deg)'}, {transform:`${movement} rotate(-7deg)`, offset:.8}, {transform:result === 'correct' ? `${movement} rotate(-7deg)` : 'rotate(-7deg)'}], options);
+    animatePanel([{translate:'0 0'}, {translate:movement, offset:.8}, {translate:result === 'correct' ? movement : '0 0'}], options);
   }
   nextAfterFeedback();
 }
@@ -305,11 +304,7 @@ function promote(nextLevel) {
   stage.dataset.level = String(level);
   $('#level-label').textContent = `${String(level)} / ${levels[level - 1].name}`;
   showToast(`LEVEL ${String(level)} / ${levels[level - 1].name}`, level === 4 ? 'THE DROP IS YOURS.' : `${levels[level - 1].time} SECONDS SURVIVED`);
-  if (!muted) {
-    music.duck();
-    voice.src = `audio/${level === 2 ? 'rush' : level === 3 ? 'overdrive' : 'mega-dash'}.mp3`;
-    voice.play().catch(() => {});
-  }
+  music.announce(level === 2 ? 'rush' : level === 3 ? 'overdrive' : 'mega-dash');
 }
 
 function finish() {
@@ -317,8 +312,6 @@ function finish() {
   stopClock();
   state = 'over';
   music.reset();
-  voice.pause();
-  voice.currentTime = 0;
   const seconds = Math.floor(elapsed);
   const newBest = seconds > best;
   if (newBest) {
@@ -349,7 +342,6 @@ function suspend() {
   clearTimeout(pending);
   state = 'paused';
   music.pause();
-  voice.pause();
 }
 
 function resumeFromHidden() {
@@ -357,7 +349,6 @@ function resumeFromHidden() {
   state = pausedFrom;
   startClock();
   setSound();
-  if (!muted && voice.currentTime > 0 && voice.currentTime < voice.duration) voice.play().catch(() => {});
   if (state === 'playing') {
     deadline = performance.now() + remaining;
     frame = requestAnimationFrame(tick);
@@ -387,9 +378,15 @@ $('#touch-controls').addEventListener('click', (event) => {
   if (direction) input(direction);
 });
 let swipeStart;
-stage.addEventListener('pointerdown', (event) => { swipeStart = {x:event.clientX, y:event.clientY}; });
+for (const type of ['gesturestart', 'gesturechange']) {
+  document.addEventListener(type, (event) => event.preventDefault(), {passive:false});
+}
+stage.addEventListener('pointerdown', (event) => {
+  if (event.isPrimary && !event.target.closest('button')) swipeStart = {x:event.clientX, y:event.clientY};
+});
+stage.addEventListener('pointercancel', () => { swipeStart = null; });
 stage.addEventListener('pointerup', (event) => {
-  if (!swipeStart) return;
+  if (!event.isPrimary || !swipeStart) return;
   const dx = event.clientX - swipeStart.x;
   const dy = event.clientY - swipeStart.y;
   swipeStart = null;

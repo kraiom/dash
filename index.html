@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="arcade">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline'; connect-src 'self'">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#E7E737">
   <meta name="description" content="Dash is a free, fast-paced browser reflex game. Follow the arrow, reverse the signal, double your move and survive the clock.">
   <meta property="og:type" content="website">
@@ -13,20 +13,29 @@
   <meta property="og:image" content="https://dash.kraiom.com/img/social-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Dash arcade game: yellow D logo and bold wordmark on black">
+  <meta property="og:image:alt" content="Dash arcade game: double-chevron icon and DASH wordmark on black">
   <meta property="og:url" content="https://dash.kraiom.com/">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://dash.kraiom.com/img/social-card.png">
   <link rel="canonical" href="https://dash.kraiom.com/">
-  <link rel="icon" href="img/dash-mark.svg" type="image/svg+xml">
   <link rel="icon" href="img/favicon.png" type="image/png" sizes="64x64">
-  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="icon" href="img/logo-16.png" type="image/png" sizes="16x16">
+  <link rel="icon" href="img/dash-mark.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="Dash">
   <link rel="stylesheet" href="style.css">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Dash","description":"Play a fast-paced directional reflex game in your browser. Read the signal, survive the clock, and reach Mega Dash.","url":"https://dash.kraiom.com/","image":"https://dash.kraiom.com/img/social-card.png","genre":"Arcade","playMode":"SinglePlayer","gamePlatform":"Web Browser","inLanguage":"en","isAccessibleForFree":true,"author":{"@type":"Organization","name":"Kraiom Studio","url":"https://kraiom.com/"}}</script>
   <script type="module" src="src/app.js"></script>
   <title>Dash — Free Reflex Game | Think Fast. Move Faster.</title>
 </head>
 <body>
+  <svg class="cue-definitions" aria-hidden="true" width="0" height="0">
+    <defs>
+      <path id="marker-turn" d="M55 12a38 38 0 0 1 33 38m-9-8 9 10 8-11"/>
+      <path id="marker-decoy" d="M36 8h28"/>
+    </defs>
+  </svg>
   <main class="game" id="game">
     <div class="playfield" id="stage" data-palette="0" data-level="1" data-type="follow" aria-label="Directional game panel">
       <div class="panel-motion" id="panel-motion" aria-hidden="true"><div class="panel-pattern"></div></div>
@@ -37,8 +46,11 @@
         <div class="hud-center"><span id="level-label">1 / DASH</span><span id="round">ROUND 1</span><span id="cue" class="visually-hidden" role="status">FOLLOW</span></div>
         <div class="hud-stat lives"><span>LIVES</span><strong id="lives" aria-label="3 lives remaining">◆ ◆ ◆</strong></div>
       </header>
+      <div class="game-toast" id="game-toast" role="status" aria-live="polite" hidden><strong id="toast-title"></strong><span id="toast-description"></span></div>
       <div class="signal" id="signal" aria-hidden="true"><span class="glyph">&#xe803;</span></div>
       <div class="feedback" id="feedback" aria-live="polite"></div>
+      <div class="in-game-actions" id="in-game-actions" hidden><button class="sound-toggle" type="button" aria-pressed="true" aria-label="Mute sound">◉</button></div>
+      <div class="touch-controls" id="touch-controls" aria-label="Direction controls" hidden><button type="button" data-direction="up" aria-label="Up">↑</button><div><button type="button" data-direction="left" aria-label="Left">←</button><button type="button" data-direction="down" aria-label="Down">↓</button><button type="button" data-direction="right" aria-label="Right">→</button></div></div>
       <div class="playfield-bottom" id="playfield-bottom" hidden><span id="streak">STREAK 0×</span><span id="pace">STAY SHARP</span></div>
       <div class="frame-corner bottom-left" aria-hidden="true"></div><div class="frame-corner bottom-right" aria-hidden="true"></div>
     </div>
@@ -47,24 +59,51 @@
       <div class="menu-top"><span class="eyebrow"><a class="studio-link" href="https://kraiom.com/" target="_blank" rel="noopener noreferrer"><img class="studio-mark" src="img/kraiom-symbol.svg" alt="" /> KRAIOM STUDIO</a> PRESENTS</span><button class="text-button sound-toggle" type="button" aria-pressed="true" aria-label="Mute sound">SOUND ON ◉</button></div>
       <div class="menu-body">
         <div class="menu-art" aria-hidden="true"><div class="art-ring"><div class="art-play"><span class="demo-arrow demo-right">&#xe803;</span><span class="demo-arrow demo-up">&#xe807;</span><span class="demo-arrow demo-left">&#xe802;</span></div></div></div>
-        <div class="menu-content"><h1><span class="outlined">D</span>ASH<span class="period" aria-hidden="true"></span></h1><p class="tagline">THINK FAST.<br><span class="outlined">MOVE FASTER.</span></p><div class="menu-actions"><button class="primary" id="start" type="button">START GAME <span aria-hidden="true">↗</span></button><button class="secondary" id="howto" type="button">HOW TO PLAY <span aria-hidden="true">↗</span></button></div><button class="tutorial-toggle" id="tutorial-toggle" type="button" aria-pressed="false">IN-GAME TUTORIAL OFF</button><div class="menu-best">BEST TIME <strong id="best">0S</strong></div></div>
+        <div class="menu-content"><h1 class="wordmark" aria-label="DASH">D<svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><use href="img/dash-mark.svg#double-up" width="100" height="100"/></svg>SH</h1><p class="tagline">THINK FAST.<br><span class="outlined">MOVE FASTER.</span></p><div class="menu-actions"><button class="primary" id="start" type="button">START GAME <span aria-hidden="true">↗</span></button><button class="secondary" id="howto" type="button">HOW TO PLAY <span aria-hidden="true">↗</span></button></div><button class="tutorial-toggle" id="tutorial-toggle" type="button" aria-pressed="false">IN-GAME TUTORIAL OFF</button><div class="menu-best">BEST TIME <strong id="best">0S</strong></div></div>
       </div>
       <div class="menu-bottom"><span>DASH © KRAIOM STUDIO</span><a href="policy.html">PRIVACY ↗</a></div>
     </section>
 
     <section class="screen modal" id="help" aria-label="How to play" hidden>
-      <div class="modal-card help-card"><span class="kicker">FIELD GUIDE</span><h2>READ THE <span class="outlined">SIGNAL.</span></h2><div class="rules"><div><b class="rule-chevron">&#xe803;</b><p><strong>FOLLOW</strong>Move in the arrow's direction.</p></div><div><b class="rule-chevron striped">&#xe802;</b><p><strong>REVERSE</strong>Striped panel? Go opposite.</p></div><div><b class="rule-chevron">&#xe806;</b><p><strong>DOUBLE</strong>Press the direction twice.</p></div><div><b class="rule-chevron">&#xe80d;</b><p><strong>ECHO</strong>Repeat your previous answer.</p></div><div><b class="rule-chevron white">&#xe803;</b><p><strong>HOLD</strong>White arrow? Do nothing until time runs out.</p></div><div><b class="rule-chevron striped">&#xe806;</b><p><strong>DOUBLE + REVERSE</strong>On a striped double panel, go opposite twice after 60 seconds.</p></div></div><p class="guide-note">Three lives. Start with DASH, reach RUSH at 20 seconds and OVERDRIVE at 40, then hit the 60-second musical drop for MEGA DASH. Each level transforms the playfield. Turn on the in-game tutorial in the menu for brief rule tips while you play.</p><button id="close-help" class="primary" type="button">BACK TO MENU <span aria-hidden="true">↗</span></button><details class="music-credits"><summary>MUSIC CREDIT</summary><div><a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500040" target="_blank" rel="noopener noreferrer">"Rhinoceros" Kevin MacLeod (incompetech.com)</a><br>Licensed under Creative Commons: By Attribution 4.0 License<br><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">http://creativecommons.org/licenses/by/4.0/</a></div></details></div>
+      <div class="modal-card help-card">
+        <div class="guide-top"><span class="kicker">FIELD GUIDE</span><button id="close-help" class="secondary" type="button">BACK TO MENU</button></div>
+        <h2>READ THE <span class="outlined">SIGNAL.</span></h2>
+        <p class="guide-intro">Use the arrow keys, swipe, or tap the direction buttons. You have three lives. Survive to 60 seconds to reach MEGA DASH.</p>
+
+        <section class="guide-group">
+          <h3>01 / Read the arrow</h3>
+          <ul class="guide-rules">
+            <li><span class="rule-icon" aria-hidden="true">&#xe803;</span><div><h4>Follow</h4><p>Follow the arrow. <strong>→</strong></p></div></li>
+            <li><span class="rule-icon striped" aria-hidden="true">&#xe803;</span><div><h4>Reverse</h4><p>Stripes mean go opposite. <strong>←</strong></p></div></li>
+            <li><span class="rule-icon" aria-hidden="true">&#xe806;</span><div><h4>Double</h4><p>Press it twice. <strong>→ →</strong></p></div></li>
+            <li><span class="rule-icon striped" aria-hidden="true">&#xe806;</span><div><h4>Double + Reverse</h4><p>Go opposite twice. <strong>← ←</strong> <span class="rule-time">60s+</span></p></div></li>
+          </ul>
+        </section>
+
+        <section class="guide-group">
+          <h3>02 / Break the habit</h3>
+          <ul class="guide-rules">
+            <li><span class="rule-icon" aria-hidden="true">&#xe80d;</span><div><h4>Echo</h4><p>Repeat your previous answer, including both presses for a double.</p></div></li>
+            <li><span class="rule-icon white" aria-hidden="true">&#xe803;</span><div><h4>Hold</h4><p>A white arrow always means wait, even with a Turn or Decoy marker.</p></div></li>
+          </ul>
+        </section>
+
+        <section class="guide-group">
+          <h3>03 / MEGA DASH <span class="rule-time">70s+</span></h3>
+          <ul class="guide-rules">
+            <li><span class="rule-icon" data-direction="up" aria-hidden="true">&#xe804;<svg class="cue-marker" viewBox="0 0 100 100"><use href="#marker-turn"/></svg></span><div><h4>Turn</h4><p>The curved marker means 90° clockwise. <strong>↑ becomes →</strong></p></div></li>
+            <li><span class="rule-icon" data-direction="right" aria-hidden="true">&#xe803;<svg class="cue-marker" viewBox="0 0 100 100"><use href="#marker-decoy"/></svg></span><div><h4>Decoy</h4><p>The bar blocks that direction. Press <strong>↑, ↓, or ←</strong>.</p></div></li>
+          </ul>
+        </section>
+
+        <p class="guide-note">Turn on the in-game tutorial in the menu for a tip when each new signal appears.</p>
+        <details class="music-credits"><summary>MUSIC CREDIT</summary><div><a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500040" target="_blank" rel="noopener noreferrer">"Rhinoceros" Kevin MacLeod (incompetech.com)</a><br>Licensed under Creative Commons: By Attribution 4.0 License<br><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">http://creativecommons.org/licenses/by/4.0/</a></div></details>
+      </div>
     </section>
 
-    <div class="game-toast" id="game-toast" role="status" aria-live="polite" hidden><strong id="toast-title"></strong><span id="toast-description"></span></div>
-
-    <section class="screen modal" id="results" aria-label="Game over" hidden><div class="modal-card result-card"><span class="kicker">RUN COMPLETE / NO MORE LIVES</span><h2>GAME <span class="outlined">OVER.</span></h2><div class="result-score"><span>SECONDS SURVIVED</span><strong id="final-seconds">0S</strong><small id="final-cleared">0 ARROWS CLEARED</small></div><p id="result-message">Every round is a new chance.</p><div class="result-actions"><button class="primary" id="again" type="button">RUN IT BACK <span aria-hidden="true">↗</span></button><button class="secondary" id="back-menu" type="button">MAIN MENU <span aria-hidden="true">↗</span></button></div></div></section>
-
-    <div class="in-game-actions" id="in-game-actions" hidden><button class="sound-toggle" type="button" aria-pressed="true" aria-label="Mute sound">◉</button></div>
-    <div class="touch-controls" id="touch-controls" aria-label="Direction controls" hidden><button type="button" data-direction="up" aria-label="Up">↑</button><div><button type="button" data-direction="left" aria-label="Left">←</button><button type="button" data-direction="down" aria-label="Down">↓</button><button type="button" data-direction="right" aria-label="Right">→</button></div></div>
+    <section class="screen modal" id="results" aria-label="Game over" hidden><div class="modal-card result-card"><h2>GAME <span class="outlined">OVER.</span></h2><div class="result-score"><span>SECONDS SURVIVED</span><strong id="final-seconds">0S</strong><small id="final-cleared">0 ARROWS CLEARED</small></div><p id="result-message">Every round is a new chance.</p><div class="result-actions"><button class="primary" id="again" type="button">RUN IT BACK <span aria-hidden="true">↗</span></button><button class="secondary" id="back-menu" type="button">MAIN MENU <span aria-hidden="true">↗</span></button></div></div></section>
   </main>
   <audio id="music" src="audio/intro.mp3" preload="none"></audio>
   <audio id="music-next" preload="none"></audio>
-  <audio id="level-voice" preload="none"></audio>
 </body>
 </html>
