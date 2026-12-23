@@ -4,7 +4,7 @@
 
 **[Play Dash](https://dash.kraiom.com/)** — a browser reflex game. Read each arrow before the timer runs out. You have three lives; survive 60 seconds to reach Mega Dash.
 
-Use **arrow keys or WASD** on desktop, or **swipe or tap** on mobile. Open **How to Play** for the signal guide. Your best time stays on your device.
+Use **arrow keys or WASD** on desktop, or **swipe or tap** on mobile. Open **How to Play** for the signal guide. Your best time stays on your device. If Portuguese is among your browser languages, Dash uses Brazilian Portuguese; otherwise it uses English.
 
 ## Run locally
 

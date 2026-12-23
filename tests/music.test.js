@@ -16,49 +16,83 @@ test('the next transition waits for a bar boundary', () => {
   assert.ok(nextBar(10) - 10 < bar + .05);
 });
 
-function voiceMixer(buffer) {
-  const track = {paused:false, pause() { this.paused = true; }};
+function mixer() {
   const events = [];
+  const music = new Music();
   const destination = {};
-  const music = new Music(track, track);
-  music.voices = {dash:buffer};
+  function gainNode() {
+    return {
+      gain:{
+        cancelScheduledValues() {}, setValueAtTime() {},
+        linearRampToValueAtTime(value, time) { events.push(['gain', value, time]); }
+      },
+      connect(node) { return node; }, disconnect() {}
+    };
+  }
   music.context = {
-    state:'running', currentTime:10, destination,
+    state:'running', currentTime:10, destination, createGain:gainNode,
     createBufferSource:() => ({
-      connect: (target) => assert.equal(target, destination),
-      start: (time) => events.push(['voice', time]),
-      stop: () => events.push(['stop'])
+      playbackRate:{value:1},
+      connect(node) { events.push(['route', this.buffer.name, node]); return node; },
+      start(time, offset) { events.push(['start', this.buffer.name, time, offset]); },
+      stop(time) { events.push(['stop', this.buffer.name, time]); },
+      disconnect() {}
     })
   };
-  music.duckGain = {gain:{
-    cancelScheduledValues() {},
-    setValueAtTime() {},
-    linearRampToValueAtTime: (gain, time) => events.push(['duck', gain, time])
-  }};
-  return {music, track, events};
+  music.duckGain = gainNode();
+  music.loadAudio = async name => ({name, duration:100});
+  music.voices = {'mega-dash':Promise.resolve({name:'voice', duration:2})};
+  return {music, events};
 }
 
-test('announcements duck the soundtrack without pausing it', async () => {
-  const {music, track, events} = voiceMixer(Promise.resolve({duration:2}));
-  await music.announce('dash');
-  assert.equal(track.paused, false);
-  assert.deepEqual(events, [['duck', .65, 10.08], ['duck', .8, 12.15], ['voice', 10]]);
-  music.pause();
-  assert.deepEqual(events.at(-1), ['stop']);
+test('the Mega track starts before the bridge fades out; announcing never stops or restarts Mega', async () => {
+  const {music, events} = mixer();
+  await music.crossfade('bridge');
+  music.context.currentTime = 25;
+  await music.crossfade('mega');
+  const track = music.track;
+  await music.announce('mega-dash');
+  music.context.currentTime += 2.5;
+  assert.equal(music.track, track);
+  assert.equal(music.currentTime, 2.5 * 1.06);
+  assert.deepEqual(events.filter(([kind]) => kind === 'start' || kind === 'stop'), [
+    ['start', 'bridge', 10, 0], ['start', 'mega', 25, 0], ['stop', 'bridge', 25.45], ['start', 'voice', 25, undefined]
+  ]);
+  assert.ok(events.some(([kind, name, node]) => kind === 'route' && name === 'voice' && node === music.context.destination));
 });
 
-test('pausing cancels an announcement that is still loading', async () => {
-  const {music, events} = voiceMixer(Promise.resolve({duration:2}));
-  const pending = music.announce('dash');
+test('pausing cancels a pending voice and resuming starts at the saved music offset', async () => {
+  const {music, events} = mixer();
+  await music.crossfade('intro');
+  const pending = music.announce('mega-dash');
+  music.context.currentTime += 20;
   music.pause();
   await pending;
-  assert.deepEqual(events, []);
+  music.context.currentTime += 8;
+  await music.crossfade('intro');
+  assert.deepEqual(events.filter(([kind]) => kind === 'start'), [['start', 'intro', 10, 0], ['start', 'intro', 38, 20]]);
 });
 
-test('promoting to Rush never reconfigures the playing track', () => {
-  const track = Object.freeze({currentTime:20, playbackRate:1, paused:false});
-  const music = new Music(track, track);
+test('a slow or failed Mega download leaves the bridge looping', async () => {
+  const {music, events} = mixer();
+  await music.crossfade('bridge');
+  let finish;
+  music.buffers.set('mega', new Promise(resolve => { finish = resolve; }));
+  const transition = music.crossfade('mega');
+  assert.ok(music.track.source.loop);
+  finish(null);
+  await transition;
+  assert.equal(music.clip, 'bridge');
+  assert.ok(!events.some(([kind]) => kind === 'stop'));
+});
+
+test('promoting to Rush never reconfigures the playing track', async () => {
+  const {music, events} = mixer();
+  await music.crossfade('intro');
+  const track = music.track;
+  const count = events.length;
   music.setLevel(2);
-  assert.equal(music.element, track);
-  assert.equal(music.level, 2);
+  assert.equal(music.track, track);
+  assert.equal(music.playbackRate, 1);
+  assert.equal(events.length, count);
 });

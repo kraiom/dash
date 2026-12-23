@@ -19,86 +19,70 @@ export function nextBar(time) {
 }
 
 export class Music {
-  constructor(first, second) {
-    this.tracks = [first, second];
-    this.active = 0;
+  constructor() {
+    this.buffers = new Map();
     this.clip = 'intro';
+    this.offset = 0;
+    this.playbackRate = 1;
     this.level = 1;
     this.muted = false;
-    this.interval = null;
-    this.lastStep = -1;
-    this.bridgeQueued = false;
-    this.bridgePlaying = false;
     this.generation = 0;
     this.voiceRequest = 0;
+    this.lastStep = -1;
+    this.retryAt = 0;
   }
 
-  get element() {
-    return this.tracks[this.active];
+  get currentTime() {
+    return this.offset + (this.track ? (this.context.currentTime - this.track.started) * this.playbackRate : 0);
   }
 
-  initialize() {
-    if (!this.loaded) {
-      this.element.load();
-      this.loaded = true;
-    }
-    if (this.context) return;
-    try {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      this.context = new Audio();
-      this.duckGain = this.context.createGain();
-      this.duckGain.gain.value = .8;
-      this.duckGain.connect(this.context.destination);
-      this.gains = this.tracks.map((track, index) => {
-        const gain = this.context.createGain();
-        gain.gain.value = index === 0 ? 1 : 0;
-        this.context.createMediaElementSource(track).connect(gain).connect(this.duckGain);
-        return gain;
-      });
-    } catch {
-      this.context = null;
-    }
+  get paused() {
+    return !this.track || this.context.state !== 'running';
   }
 
   play() {
-    if (this.muted) return;
-    this.initialize();
-    this.context?.resume().catch(() => {});
-    this.element.play().catch(() => {});
-    if (this.context && !this.voices) {
-      this.voices = Object.fromEntries(announcements.map((name) => [name, this.loadVoice(name)]));
+    if (this.muted || this.interval) return;
+    if (!this.context) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      try {
+        this.context = new Audio();
+        this.duckGain = this.context.createGain();
+        this.duckGain.gain.value = .8;
+        this.duckGain.connect(this.context.destination);
+      } catch {
+        this.context = null;
+        return;
+      }
     }
-    if (!this.interval) this.interval = setInterval(() => this.update(), 40);
+    this.context.resume().catch(() => {});
+    this.interval = setInterval(() => this.update(), 40);
+    this.crossfade(this.clip);
+    this.voices ??= Object.fromEntries(announcements.map(name => [name, this.loadAudio(name)]));
   }
 
   pause() {
     this.generation++;
+    this.switching = false;
     this.stopVoice();
-    this.tracks.forEach((track) => track.pause());
+    this.offset = this.currentTime;
+    this.track?.source.stop();
+    this.fading?.source.stop();
+    this.track = null;
+    this.fading = null;
     clearInterval(this.interval);
-    clearTimeout(this.fadeTimeout);
     this.interval = null;
     this.lastStep = -1;
   }
 
   reset() {
     this.pause();
-    this.bridgeQueued = false;
-    this.bridgePlaying = false;
-    this.onDrop = null;
-    this.active = 0;
+    this.clearBridge();
     this.clip = 'intro';
-    this.tracks.forEach((track, index) => {
-      track.pause();
-      if (index === 0) track.src = 'audio/intro.mp3';
-      else track.removeAttribute('src');
-      track.playbackRate = 1;
-      if (this.gains) {
-        this.gains[index].gain.cancelScheduledValues(this.context.currentTime);
-        this.gains[index].gain.setValueAtTime(index === 0 ? 1 : 0, this.context.currentTime);
-      }
-    });
-    this.loaded = false;
+    this.offset = 0;
+    this.playbackRate = 1;
+    this.retryAt = 0;
+    this.buffers.clear();
     this.setLevel(1);
   }
 
@@ -106,16 +90,16 @@ export class Music {
     if (this.bridgeQueued || this.level === 4) return;
     this.bridgeQueued = true;
     this.onDrop = callback;
-    this.jumpAt = nextBar(this.element.currentTime);
+    this.jumpAt = nextBar(this.currentTime);
+    if (this.interval) this.buffer('bridge');
   }
 
   clearBridge() {
     this.bridgeQueued = false;
-    this.bridgePlaying = false;
     this.onDrop = null;
   }
 
-  async loadVoice(name) {
+  async loadAudio(name) {
     try {
       const response = await fetch(`audio/${name}.mp3`);
       if (!response.ok) return null;
@@ -160,77 +144,83 @@ export class Music {
     }
   }
 
-  waitFor(track, event, timeout) {
-    return new Promise((resolve) => {
-      const done = () => { clearTimeout(timer); resolve(true); };
-      const timer = setTimeout(() => { track.removeEventListener(event, done); resolve(false); }, timeout);
-      track.addEventListener(event, done, {once:true});
-    });
+  buffer(clip) {
+    if (!this.buffers.has(clip)) this.buffers.set(clip, this.loadAudio(clip));
+    return this.buffers.get(clip);
   }
 
   async crossfade(clip, onReady) {
     if (this.switching) return;
     this.switching = true;
     const generation = this.generation;
-    const old = this.active;
-    const next = 1 - old;
-    const incoming = this.tracks[next];
-    const outgoing = this.tracks[old];
     try {
-      const ready = this.waitFor(incoming, 'loadedmetadata', 3500);
-      incoming.src = `audio/${clip}.mp3`;
-      incoming.load();
-      if (!await ready || generation !== this.generation) return;
-      incoming.playbackRate = levels[clip === 'mega' ? 3 : this.level - 1].rate;
-      await Promise.race([incoming.play(), new Promise((_, reject) => setTimeout(() => reject(new Error('Audio playback unavailable')), 3500))]);
-      if (generation !== this.generation) { incoming.pause(); return; }
-      clearTimeout(this.fadeTimeout);
-      this.active = next;
+      const buffer = await this.buffer(clip);
+      if (generation !== this.generation || (clip === 'bridge' && this.level === 4)) return;
+      if (!buffer) {
+        this.buffers.delete(clip);
+        this.retryAt = this.context.currentTime + 2;
+        return;
+      }
+      const now = this.context.currentTime;
+      const old = this.track;
+      const resume = !old && this.clip === clip;
+      const source = this.context.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.loopEnd = Math.min(buffer.duration, clipBars[clip] * bar);
+      const gain = this.context.createGain();
+      gain.gain.setValueAtTime(old ? 0 : 1, now);
+      source.connect(gain).connect(this.duckGain);
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+        if (this.fading?.source === source) this.fading = null;
+      };
+      this.playbackRate = resume ? this.playbackRate : levels[clip === 'mega' ? 3 : this.level - 1].rate;
+      source.playbackRate.value = this.playbackRate;
+      this.offset = resume ? this.offset : 0;
+      source.start(now, this.offset % source.loopEnd);
+      if (old) {
+        gain.gain.linearRampToValueAtTime(1, now + .45);
+        old.gain.gain.cancelScheduledValues(now);
+        old.gain.gain.setValueAtTime(old.gain.gain.value, now);
+        old.gain.gain.linearRampToValueAtTime(0, now + .45);
+        old.source.stop(now + .45);
+        this.fading = old;
+      }
+      if (clip !== this.clip) this.buffers.delete(this.clip);
+      this.track = {source, gain, started:now};
       this.clip = clip;
       this.lastStep = -1;
+      if (clip === 'bridge') this.buffer('mega');
       onReady?.();
-      if (this.context) {
-        const now = this.context.currentTime;
-        this.gains[next].gain.cancelScheduledValues(now);
-        this.gains[old].gain.cancelScheduledValues(now);
-        this.gains[next].gain.setValueAtTime(0, now);
-        this.gains[old].gain.setValueAtTime(1, now);
-        this.gains[next].gain.linearRampToValueAtTime(1, now + .45);
-        this.gains[old].gain.linearRampToValueAtTime(0, now + .45);
-      }
-      this.fadeTimeout = setTimeout(() => outgoing.pause(), 520);
-    } catch {
-      incoming.pause();
     } finally {
-      if (this.bridgeQueued && this.active === old) {
-        this.bridgePlaying = false;
-        this.jumpAt = Math.min(nextBar(outgoing.currentTime), clipBars[this.clip] * bar - .2);
-      }
-      this.switching = false;
+      if (generation === this.generation) this.switching = false;
     }
   }
 
   update() {
-    if (this.muted || this.element.paused || this.switching) return;
-    const time = this.element.currentTime;
-    if (this.bridgeQueued && !this.bridgePlaying && time >= Math.min(this.jumpAt, clipBars[this.clip] * bar - .2)) {
-      this.bridgePlaying = true;
-      this.crossfade('bridge');
+    if (this.muted || this.switching || this.context.currentTime < this.retryAt) return;
+    if (!this.track) {
+      this.crossfade(this.clip);
       return;
     }
-    if (this.bridgePlaying && this.clip === 'bridge' && time >= clipBars.bridge * bar - .24) {
+    const nearEnd = this.currentTime >= clipBars[this.clip] * bar - .45 * this.playbackRate;
+    if (this.level === 4 && !['mega', 'cycle'].includes(this.clip)) {
+      this.crossfade('mega');
+    } else if (this.bridgeQueued && this.clip !== 'bridge' && (this.currentTime >= this.jumpAt || nearEnd)) {
+      this.crossfade('bridge');
+    } else if (this.bridgeQueued && this.clip === 'bridge' && nearEnd) {
       this.crossfade('mega', () => {
         const callback = this.onDrop;
         this.clearBridge();
         callback?.();
       });
-      return;
+    } else if (!this.bridgeQueued && nearEnd && ['intro', 'mega'].includes(this.clip)) {
+      this.crossfade(this.clip === 'intro' ? 'verse' : 'cycle');
+    } else {
+      this.schedule();
     }
-    if (!this.bridgeQueued && time >= clipBars[this.clip] * bar - .24) {
-      this.crossfade(this.clip === 'intro' ? 'verse' : this.clip === 'mega' ? 'cycle' : this.clip);
-      return;
-    }
-    this.schedule();
   }
 
   setLevel(level) {
@@ -239,10 +229,10 @@ export class Music {
 
   schedule() {
     if (this.level === 1 || !this.context || this.context.state !== 'running') return;
-    const beat = this.element.currentTime * 126 / 60;
+    const beat = this.currentTime * 126 / 60;
     const step = Math.floor(beat * 2);
-    for (let i = Math.max(this.lastStep + 1, step); i <= Math.floor((beat + .3 * this.element.playbackRate * 126 / 60) * 2); i++) {
-      const time = this.context.currentTime + Math.max(0, (i / 2 - beat) * 60 / (126 * this.element.playbackRate));
+    for (let i = Math.max(this.lastStep + 1, step); i <= Math.floor((beat + .3 * this.playbackRate * 126 / 60) * 2); i++) {
+      const time = this.context.currentTime + Math.max(0, (i / 2 - beat) * 60 / (126 * this.playbackRate));
       if (i % (this.level === 4 ? 2 : 4) === 0) this.kick(time);
       if (this.level === 4 || i % 2 === 0) this.hat(time);
       this.lastStep = i;

@@ -1,13 +1,14 @@
 import {nextChallenge, answer, timeout} from './game.js';
 import {levels, roundDuration} from './levels.js';
 import {Music} from './music.js';
+import {portuguese, t} from './locale.js';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => document.querySelectorAll(selector);
 const stage = $('#stage');
 const backdrop = $('#panel-motion');
 const halo = $('#deadline-halo');
-const music = new Music($('#music'), $('#music-next'));
+const music = new Music();
 const glyph = $('#signal');
 const feedback = $('#feedback');
 const labels = {follow:'FOLLOW', reverse:'REVERSE', double:'DOUBLE', echo:'ECHO', hold:'HOLD', 'reverse-double':'DOUBLE + REVERSE', turn:'TURN', decoy:'DECOY'};
@@ -21,7 +22,13 @@ const lessons = {
   turn:'Press 90° clockwise from the arrow. Up becomes right.',
   decoy:'The bar blocks the shown direction. Press any of the other three.'
 };
-const callouts = {
+const callouts = portuguese ? {
+  hit:['BOA!', 'NA MOSCA', 'MANDOU BEM', 'ACERTOU!', 'EM CHEIO', 'É ISSO!'],
+  streak:['TÁ VOANDO', 'NO RITMO', 'SEM HESITAR', 'QUE SEQUÊNCIA!', 'SEGUE ASSIM'],
+  mega:['IMPARÁVEL', 'A TODO VAPOR', 'SEM LIMITES', 'QUE REFLEXO!', 'LENDÁRIO'],
+  hold:['SANGUE FRIO', 'SEM PRESSA', 'FICOU FIRME', 'BOA ESPERA'],
+  miss:['SINAL PERDIDO ×', 'ERROU ×', 'NÃO FOI DESSA VEZ ×', 'TARDE DEMAIS ×']
+} : {
   hit:['NICE MOVE', 'CLEAN HIT', 'SHARP!', 'LOCKED IN', 'GOOD READ', 'RIGHT ON', 'SNAP!', 'DIRECT HIT', 'CRISP', 'DEAD ON', 'QUICK DRAW', 'NAILED IT'],
   streak:['ON FIRE', 'IN THE ZONE', 'HOT HANDS', 'NO HESITATION', 'FULL SPEED', 'KEEP IT GOING', 'RHYTHM FOUND', 'UNBROKEN', 'PERFECT FLOW', 'COMBO UP', 'RELENTLESS', 'ALL YOU'],
   mega:['UNSTOPPABLE', 'HYPERFOCUS', 'SUPERSONIC', 'OVERDRIVE', 'LEGENDARY', 'FLAWLESS RUN', 'BLINK AND MISS', 'NO LIMITS', 'ALL GAS', 'LIGHTS OUT'],
@@ -70,7 +77,7 @@ try {
 $('#best').textContent = `${String(best)}S`;
 
 function updateTutorialToggle() {
-  $('#tutorial-toggle').textContent = `IN-GAME TUTORIAL ${tutorialEnabled ? 'ON' : 'OFF'}`;
+  $('#tutorial-toggle').textContent = t(tutorialEnabled ? 'IN-GAME TUTORIAL ON' : 'IN-GAME TUTORIAL OFF');
   $('#tutorial-toggle').setAttribute('aria-pressed', String(tutorialEnabled));
 }
 updateTutorialToggle();
@@ -137,8 +144,8 @@ function hideToast() {
 function setSound() {
   $$('.sound-toggle').forEach((button) => {
     button.setAttribute('aria-pressed', String(!muted));
-    button.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
-    button.textContent = button.closest('.menu') ? `SOUND ${muted ? 'OFF ◌' : 'ON ◉'}` : muted ? '◌' : '◉';
+    button.setAttribute('aria-label', t(muted ? 'Turn sound on' : 'Mute sound'));
+    button.textContent = button.closest('.menu') ? t(muted ? 'SOUND OFF ◌' : 'SOUND ON ◉') : muted ? '◌' : '◉';
   });
   music.muted = muted;
   if (muted || !['playing', 'transition'].includes(state)) music.pause();
@@ -187,10 +194,10 @@ function startRun() {
   stage.dataset.level = '1';
   $('#level-label').textContent = '1 / DASH';
   $('#seconds').textContent = '0S';
-  $('#cleared').textContent = '0 ARROWS CLEARED';
-  $('#streak').textContent = 'STREAK 0×';
+  $('#cleared').textContent = t('0 ARROWS CLEARED');
+  $('#streak').textContent = t('STREAK 0×');
   $('#lives').textContent = '◆ ◆ ◆';
-  $('#lives').setAttribute('aria-label', '3 lives remaining');
+  $('#lives').setAttribute('aria-label', t('{n} lives remaining', 3));
   $('#menu').hidden = true;
   $('#results').hidden = true;
   $('#hud').hidden = false;
@@ -224,9 +231,9 @@ function showRound() {
   const marker = challenge.marker ? `<svg class="cue-marker" viewBox="0 0 100 100"><use href="#marker-${challenge.marker}"/></svg>` : '';
   glyph.innerHTML = `<span class="glyph">${symbol}${marker}</span>`;
   feedback.textContent = '';
-  $('#round').textContent = `ROUND ${String(round)}`;
-  $('#cue').textContent = challenge.type === 'echo' ? 'ECHO / REPEAT' : challenge.type === 'hold' ? 'HOLD / WAIT' : `${labels[challenge.type]} / ${challenge.direction.toUpperCase()}`;
-  $('#pace').textContent = `${Math.floor(runTime())}S / ${level === 4 ? 'CLIMAX' : bridgeTriggered ? 'BRIDGE TO MEGA DASH' : `${Math.round(126 * music.element.playbackRate)} BPM`}`;
+  $('#round').textContent = t('ROUND {n}', round);
+  $('#cue').textContent = challenge.type === 'echo' ? t('ECHO / REPEAT') : challenge.type === 'hold' ? t('HOLD / WAIT') : `${t(labels[challenge.type])} / ${t(challenge.direction.toUpperCase())}`;
+  $('#pace').textContent = `${Math.floor(runTime())}S / ${level === 4 ? t('CLIMAX') : bridgeTriggered ? t('BRIDGE TO MEGA DASH') : `${Math.round(126 * music.playbackRate)} BPM`}`;
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const movement = offsets[challenge.direction];
     const options = {duration:300, easing:'cubic-bezier(.16,1,.3,1)'};
@@ -234,7 +241,7 @@ function showRound() {
   }
   if (tutorialEnabled && !learned.has(challenge.type)) {
     learned.add(challenge.type);
-    showToast(`NEW SIGNAL / ${labels[challenge.type]}`, lessons[challenge.type]);
+    showToast(`${t('NEW SIGNAL')} / ${t(labels[challenge.type])}`, t(lessons[challenge.type]));
   }
   deadline = performance.now() + remaining;
   startClock();
@@ -250,8 +257,8 @@ function tick(now) {
     bridgeTriggered = true;
     music.cueBridge(() => promote(4));
   }
-  if (level === 3 && time >= 60 && (muted || music.element.paused)) promote(4);
-  $('#pace').textContent = `${Math.floor(time)}S / ${level === 4 ? 'CLIMAX' : bridgeTriggered ? 'BRIDGE TO MEGA DASH' : `${Math.round(126 * music.element.playbackRate)} BPM`}`;
+  if (level === 3 && time >= 60 && (muted || music.paused || time >= 64)) promote(4);
+  $('#pace').textContent = `${Math.floor(time)}S / ${level === 4 ? t('CLIMAX') : bridgeTriggered ? t('BRIDGE TO MEGA DASH') : `${Math.round(126 * music.playbackRate)} BPM`}`;
   remaining = Math.max(0, deadline - now);
   updateHalo();
   if (remaining <= 0) resolve(timeout(challenge, inputs));
@@ -275,17 +282,17 @@ function resolve(result) {
   if (result === 'correct') {
     cleared++;
     streak++;
-    $('#cleared').textContent = `${String(cleared)} ARROWS CLEARED`;
-    $('#streak').textContent = `STREAK ${String(streak)}×`;
+    $('#cleared').textContent = t(cleared === 1 ? '1 ARROW CLEARED' : '{n} ARROWS CLEARED', cleared);
+    $('#streak').textContent = t('STREAK {n}×', streak);
     const tier = challenge.type === 'hold' ? 'hold' : streak >= 8 ? 'mega' : streak >= 3 ? 'streak' : 'hit';
     feedback.textContent = nextCallout(tier);
     music.tone(440 + Math.min(streak, 12) * 45);
   } else {
     lives--;
     streak = 0;
-    $('#streak').textContent = 'STREAK 0×';
+    $('#streak').textContent = t('STREAK 0×');
     $('#lives').textContent = `${'◆ '.repeat(lives)}${'◇ '.repeat(3 - lives)}`.trim();
-    $('#lives').setAttribute('aria-label', `${lives} lives remaining`);
+    $('#lives').setAttribute('aria-label', t(lives === 1 ? '1 life remaining' : '{n} lives remaining', lives));
     feedback.textContent = nextCallout('miss');
     music.tone(160, .23);
   }
@@ -304,7 +311,7 @@ function promote(nextLevel) {
   music.setLevel(level);
   stage.dataset.level = String(level);
   $('#level-label').textContent = `${String(level)} / ${levels[level - 1].name}`;
-  showToast(`LEVEL ${String(level)} / ${levels[level - 1].name}`, level === 4 ? 'THE DROP IS YOURS.' : `${levels[level - 1].time} SECONDS SURVIVED`);
+  showToast(`${t('LEVEL')} ${String(level)} / ${levels[level - 1].name}`, level === 4 ? t('THE DROP IS YOURS.') : t('{n} SECONDS SURVIVED', levels[level - 1].time));
   music.announce(level === 2 ? 'rush' : level === 3 ? 'overdrive' : 'mega-dash');
 }
 
@@ -321,8 +328,8 @@ function finish() {
     try { localStorage.setItem('dash-best-seconds', String(best)); } catch {}
   }
   $('#final-seconds').textContent = `${String(seconds)}S`;
-  $('#final-cleared').textContent = `${String(cleared)} ARROWS CLEARED`;
-  $('#result-message').textContent = newBest ? `New best time! ${best} seconds survived.` : `Best time: ${best} seconds. Run it back?`;
+  $('#final-cleared').textContent = t(cleared === 1 ? '1 ARROW CLEARED' : '{n} ARROWS CLEARED', cleared);
+  $('#result-message').textContent = t(newBest ? 'New best time! {n} seconds survived.' : 'Best time: {n} seconds. Run it back?', best);
   $('#results').hidden = false;
   $('#again').focus();
 }

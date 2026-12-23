@@ -25,7 +25,7 @@
   <link rel="manifest" href="site.webmanifest">
   <meta name="apple-mobile-web-app-title" content="Dash">
   <link rel="stylesheet" href="style.css">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Dash","description":"Play a fast-paced directional reflex game in your browser. Read the signal, survive the clock, and reach Mega Dash.","url":"https://dash.kraiom.com/","image":"https://dash.kraiom.com/img/social-card.png","genre":"Arcade","playMode":"SinglePlayer","gamePlatform":"Web Browser","inLanguage":"en","isAccessibleForFree":true,"author":{"@type":"Organization","name":"Kraiom Studio","url":"https://kraiom.com/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Dash","description":"Play a fast-paced directional reflex game in your browser. Read the signal, survive the clock, and reach Mega Dash.","url":"https://dash.kraiom.com/","image":"https://dash.kraiom.com/img/social-card.png","genre":"Arcade","playMode":"SinglePlayer","gamePlatform":"Web Browser","inLanguage":["en","pt-BR"],"isAccessibleForFree":true,"author":{"@type":"Organization","name":"Kraiom Studio","url":"https://kraiom.com/"}}</script>
   <script type="module" src="src/app.js"></script>
   <title>Dash — Free Reflex Game | Think Fast. Move Faster.</title>
 </head>
@@ -103,7 +103,5 @@
 
     <section class="screen modal" id="results" aria-label="Game over" hidden><div class="modal-card result-card"><h2>GAME <span class="outlined">OVER.</span></h2><div class="result-score"><span>SECONDS SURVIVED</span><strong id="final-seconds">0S</strong><small id="final-cleared">0 ARROWS CLEARED</small></div><p id="result-message">Every round is a new chance.</p><div class="result-actions"><button class="primary" id="again" type="button">RUN IT BACK <span aria-hidden="true">↗</span></button><button class="secondary" id="back-menu" type="button">MAIN MENU <span aria-hidden="true">↗</span></button></div></div></section>
   </main>
-  <audio id="music" src="audio/intro.mp3" preload="none"></audio>
-  <audio id="music-next" preload="none"></audio>
 </body>
 </html>
