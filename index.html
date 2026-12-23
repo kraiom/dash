@@ -32,22 +32,39 @@
 <body>
   <svg class="cue-definitions" aria-hidden="true" width="0" height="0">
     <defs>
+      <g id="echo-mark" fill="currentColor">
+        <path id="echo-chevron" d="M42 6h8l9 8-9 8h-8l9-8z"/>
+        <use href="#echo-chevron" transform="rotate(30 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(60 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(90 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(120 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(150 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(180 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(210 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(240 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(270 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(300 50 50)"/>
+        <use href="#echo-chevron" transform="rotate(330 50 50)"/>
+      </g>
       <path id="marker-turn" d="M55 12a38 38 0 0 1 33 38m-9-8 9 10 8-11"/>
       <path id="marker-decoy" d="M36 8h28"/>
     </defs>
   </svg>
   <main class="game" id="game">
-    <div class="playfield" id="stage" data-palette="0" data-level="1" data-type="follow" aria-label="Directional game panel">
-      <div class="panel-motion" id="panel-motion" aria-hidden="true"><div class="panel-pattern"></div></div>
+    <div class="playfield" id="stage" data-level="1" data-type="follow" aria-label="Directional game panel">
+      <div class="triangle-field" aria-hidden="true"><canvas></canvas></div>
+      <div class="play-scene">
+        <div class="panel-motion" id="panel-motion" aria-hidden="true"><div class="panel-rings"></div><div class="panel-pattern"></div></div>
+        <div class="signal" id="signal" aria-hidden="true"><span class="glyph">&#xe803;</span></div>
+      </div>
       <div class="deadline-halo" id="deadline-halo" aria-hidden="true"></div>
       <div class="frame-corner top-left" aria-hidden="true"></div><div class="frame-corner top-right" aria-hidden="true"></div>
       <header class="game-hud" id="hud" hidden>
-        <div class="hud-stat"><span>SECONDS SURVIVED</span><strong id="seconds">0S</strong><small id="cleared">0 ARROWS CLEARED</small></div>
+        <div class="hud-stat"><span>SECONDS SURVIVED</span><strong id="seconds">0S</strong><progress id="record-progress" aria-label="Progress toward a new record" value="0" hidden></progress><small id="live-record" role="status" hidden>NEW RECORD!</small><small id="cleared">0 ARROWS CLEARED</small></div>
         <div class="hud-center"><span id="level-label">1 / DASH</span><span id="round">ROUND 1</span><span id="cue" class="visually-hidden" role="status">FOLLOW</span></div>
-        <div class="hud-stat lives"><span>LIVES</span><strong id="lives" aria-label="2 lives remaining">◆ ◆</strong></div>
+        <div class="hud-stat lives" id="practice-lives" hidden><span>LIVES</span><strong aria-label="Unlimited lives">∞</strong></div>
       </header>
       <div class="game-toast" id="game-toast" role="status" aria-live="polite" hidden><strong id="toast-title"></strong><span id="toast-description"></span></div>
-      <div class="signal" id="signal" aria-hidden="true"><span class="glyph">&#xe803;</span></div>
       <div class="feedback" id="feedback" aria-live="polite"></div>
       <div class="in-game-actions" id="in-game-actions" hidden><button class="sound-toggle" type="button" aria-pressed="true" aria-label="Mute sound">◉</button></div>
       <div class="touch-controls" id="touch-controls" aria-label="Direction controls" hidden><button type="button" data-direction="up" aria-label="Up">↑</button><div><button type="button" data-direction="left" aria-label="Left">←</button><button type="button" data-direction="down" aria-label="Down">↓</button><button type="button" data-direction="right" aria-label="Right">→</button></div></div>
@@ -68,7 +85,7 @@
       <div class="modal-card help-card">
         <div class="guide-top"><span class="kicker">FIELD GUIDE</span><button id="close-help" class="secondary" type="button">BACK TO MENU</button></div>
         <h2>READ THE <span class="outlined">SIGNAL.</span></h2>
-        <p class="guide-intro">Use the arrow keys, swipe, or tap the direction buttons. You have two lives. Survive to 60 seconds to reach MEGA DASH.</p>
+        <p class="guide-intro">Use the arrow keys, swipe, or tap the direction buttons. In a normal run, the first mistake ends the game. Survive to 60 seconds to reach MEGA DASH.</p>
 
         <section class="guide-group">
           <h3>01 / Read the arrow</h3>
@@ -83,7 +100,7 @@
         <section class="guide-group">
           <h3>02 / Break the habit</h3>
           <ul class="guide-rules">
-            <li><span class="rule-icon" aria-hidden="true">&#xe80d;</span><div><h4>Echo</h4><p>Repeat your previous answer, including both presses for a double. <span class="rule-time">25s+</span></p></div></li>
+            <li><span class="rule-icon" aria-hidden="true"><svg class="echo-sigil" viewBox="0 0 100 100" aria-hidden="true"><use href="#echo-mark"/></svg></span><div><h4>Echo</h4><p>Repeat your previous answer, including both presses for a double. <span class="rule-time">25s+</span></p></div></li>
             <li><span class="rule-icon white" aria-hidden="true">&#xe803;</span><div><h4>Hold</h4><p>Any signal can turn white. Ignore its usual rule and wait for the shorter timer to expire. <span class="rule-time">45s+</span></p></div></li>
           </ul>
         </section>
@@ -101,7 +118,7 @@
       </div>
     </section>
 
-    <section class="screen modal" id="results" aria-label="Game over" hidden><div class="modal-card result-card"><h2>GAME <span class="outlined">OVER.</span></h2><div class="result-score"><span>SECONDS SURVIVED</span><strong id="final-seconds">0S</strong><small id="final-cleared">0 ARROWS CLEARED</small></div><p id="result-message">Every round is a new chance.</p><div class="result-actions"><button class="primary" id="again" type="button">RUN IT BACK <span aria-hidden="true">↗</span></button><button class="secondary" id="back-menu" type="button">MAIN MENU <span aria-hidden="true">↗</span></button></div></div></section>
+    <section class="screen modal" id="results" aria-label="Game over" hidden><div class="modal-card result-card"><h2>GAME <span class="outlined">OVER.</span></h2><div class="result-score"><span>SECONDS SURVIVED</span><strong id="final-seconds">0S</strong><b id="final-record" hidden>NEW RECORD!</b><small id="final-cleared">0 ARROWS CLEARED</small></div><p id="result-message">Every round is a new chance.</p><div class="result-actions"><button class="primary" id="again" type="button">RUN IT BACK <span aria-hidden="true">↗</span></button><button class="secondary" id="back-menu" type="button">MAIN MENU <span aria-hidden="true">↗</span></button></div></div></section>
   </main>
 </body>
 </html>

@@ -1,6 +1,7 @@
 import {nextChallenge, answer, timeout} from './game.js';
 import {levels, roundDuration} from './levels.js';
-import {Music} from './music.js';
+import {bar, Music} from './music.js';
+import {triangleField} from './triangles.js';
 import {portuguese, t} from './locale.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -9,7 +10,23 @@ const practice = new URLSearchParams(location.search).get('practice') === '1';
 const stage = $('#stage');
 const backdrop = $('#panel-motion');
 const halo = $('#deadline-halo');
+const recordProgress = $('#record-progress');
+const liveRecord = $('#live-record');
 const music = new Music();
+const beatMs = bar * 250;
+stage.style.setProperty('--beat', `${beatMs}ms`);
+music.onBeatSync = () => {
+  if (music.paused) return;
+  const animations = stage.getAnimations({subtree:true}).filter(a => ['panel-colors', 'beat-pulse'].includes(a.animationName));
+  const palette = animations.find(a => a.animationName === 'panel-colors');
+  if (!palette) return;
+  const trackBeats = music.currentTime * 1000 / beatMs;
+  const beats = trackBeats + Math.round(palette.currentTime / beatMs - trackBeats);
+  for (const animation of animations) {
+    animation.playbackRate = music.playbackRate;
+    animation.currentTime = Math.max(0, beats * beatMs);
+  }
+};
 const glyph = $('#signal');
 const feedback = $('#feedback');
 const labels = {follow:'FOLLOW', reverse:'REVERSE', double:'DOUBLE', echo:'ECHO', hold:'HOLD', 'reverse-double':'DOUBLE + REVERSE', turn:'TURN', decoy:'DECOY'};
@@ -52,10 +69,10 @@ let previous;
 let inputs = [];
 let cleared = 0;
 let streak = 0;
-const startingLives = 2;
-let lives = startingLives;
+let runFailed = false;
 let round = 0;
 let level = 1;
+const updateTriangles = triangleField($('.triangle-field canvas'), beatMs, () => music.playbackRate * (level === 4 ? 1.2 : 1));
 let deadline = 0;
 let remaining = 0;
 let roundLimit = 0;
@@ -92,6 +109,16 @@ $('#tutorial-toggle').addEventListener('click', () => {
 
 function runTime(now = performance.now()) {
   return elapsed + (activeSince === null ? 0 : (now - activeSince) / 1000);
+}
+
+function updateSurvival(time) {
+  const seconds = Math.floor(time);
+  $('#seconds').textContent = `${seconds}S`;
+  if (recordProgress.hidden) return;
+  if (seconds > best) {
+    recordProgress.hidden = true;
+    liveRecord.hidden = false;
+  } else recordProgress.value = time;
 }
 
 function startClock() {
@@ -178,11 +205,6 @@ function showMenu() {
   $('#start').focus();
 }
 
-function updateLives() {
-  $('#lives').textContent = practice ? '∞' : `${'◆ '.repeat(lives)}${'◇ '.repeat(startingLives - lives)}`.trim();
-  $('#lives').setAttribute('aria-label', practice ? t('Unlimited lives') : t(lives === 1 ? '1 life remaining' : '{n} lives remaining', lives));
-}
-
 function startRun() {
   clearTimeout(pending);
   hideToast();
@@ -196,16 +218,18 @@ function startRun() {
   streak = 0;
   lastCallout = '';
   calloutDecks.clear();
-  lives = startingLives;
+  runFailed = false;
   round = 0;
   level = 1;
   previous = null;
   stage.dataset.level = '1';
   $('#level-label').textContent = '1 / DASH';
-  $('#seconds').textContent = '0S';
+  recordProgress.max = best + 1;
+  recordProgress.hidden = practice || best === 0;
+  liveRecord.hidden = true;
   $('#cleared').textContent = t('0 ARROWS CLEARED');
   $('#streak').textContent = t('STREAK 0×');
-  updateLives();
+  $('#practice-lives').hidden = !practice;
   $('#menu').hidden = true;
   $('#results').hidden = true;
   $('#hud').hidden = false;
@@ -215,6 +239,7 @@ function startRun() {
   music.reset();
   state = 'playing';
   document.documentElement.classList.add('in-run');
+  updateTriangles();
   setSound();
   showRound();
   music.announce('dash');
@@ -230,13 +255,12 @@ function showRound() {
   remaining = roundDuration(seconds, challenge.hold);
   roundLimit = remaining;
   updateHalo();
-  $('#seconds').textContent = `${String(Math.floor(seconds))}S`;
+  updateSurvival(seconds);
   stage.dataset.direction = challenge.direction;
-  stage.dataset.palette = String((round - 1) % 8);
   stage.dataset.type = challenge.type;
   stage.toggleAttribute('data-hold', challenge.hold);
   stage.dataset.result = '';
-  const symbol = challenge.type === 'echo' ? '\ue80d' : ['double', 'reverse-double'].includes(challenge.type) ? doubleGlyphs[challenge.direction] : glyphs[challenge.direction];
+  const symbol = challenge.type === 'echo' ? '<svg class="echo-sigil" viewBox="0 0 100 100" aria-hidden="true"><use href="#echo-mark"/></svg>' : ['double', 'reverse-double'].includes(challenge.type) ? doubleGlyphs[challenge.direction] : glyphs[challenge.direction];
   const marker = challenge.marker ? `<svg class="cue-marker" viewBox="0 0 100 100"><use href="#marker-${challenge.marker}"/></svg>` : '';
   glyph.innerHTML = `<span class="glyph">${symbol}${marker}</span>`;
   feedback.textContent = '';
@@ -264,7 +288,7 @@ function showRound() {
 function tick(now) {
   if (state !== 'playing') return;
   const time = runTime(now);
-  $('#seconds').textContent = `${String(Math.floor(time))}S`;
+  updateSurvival(time);
   if (level < 3 && time >= levels[level].time) promote(level + 1);
   if (level === 3 && time >= 44 && !bridgeTriggered) {
     bridgeTriggered = true;
@@ -281,7 +305,7 @@ function tick(now) {
 function nextAfterFeedback() {
   pending = setTimeout(() => {
     pending = null;
-    if (lives === 0) finish();
+    if (runFailed) finish();
     else { state = 'playing'; showRound(); }
   }, 330);
 }
@@ -317,10 +341,12 @@ function resolve(result) {
     feedback.textContent = nextCallout(tier);
     music.tone(440 + Math.min(streak, 12) * 45);
   } else {
-    if (!practice) lives--;
+    if (!practice) {
+      runFailed = true;
+      stopClock();
+    }
     streak = 0;
     $('#streak').textContent = t('STREAK 0×');
-    updateLives();
     feedback.textContent = nextCallout('miss');
     music.tone(160, .23);
   }
@@ -348,17 +374,21 @@ function finish() {
   stopClock();
   state = 'over';
   document.documentElement.classList.remove('in-run');
+  updateTriangles();
   music.reset();
   const seconds = Math.floor(elapsed);
   const newBest = !practice && seconds > best;
+  $('#final-record').hidden = !newBest;
+  const previousBest = best;
   if (newBest) {
     best = seconds;
     try { localStorage.setItem('dash-best-seconds', String(best)); } catch {}
   }
   $('#final-seconds').textContent = `${String(seconds)}S`;
   $('#final-cleared').textContent = t(cleared === 1 ? '1 ARROW CLEARED' : '{n} ARROWS CLEARED', cleared);
-  $('#result-message').textContent = t(newBest ? 'New best time! {n} seconds survived.' : 'Best time: {n} seconds. Run it back?', best);
+  $('#result-message').textContent = newBest && previousBest ? t('Previous best: {n}s.', previousBest) : t('Best time: {n} seconds. Run it back?', best);
   $('#results').hidden = false;
+  music.announce('game-over');
   $('#again').focus();
 }
 
@@ -385,7 +415,7 @@ function suspend() {
 function resumeFromHidden() {
   if (state !== 'paused') return;
   state = pausedFrom;
-  if (!lesson) startClock();
+  if (!lesson && !runFailed) startClock();
   setSound();
   if (state === 'playing') {
     if (lesson && !challenge.hold) return;

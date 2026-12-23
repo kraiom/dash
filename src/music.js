@@ -12,7 +12,7 @@ export const sections = {
 };
 
 const clipBars = {intro:24, verse:16, bridge:8, mega:48, cycle:32};
-const announcements = ['dash', 'rush', 'overdrive', 'mega-dash'];
+const announcements = ['dash', 'rush', 'overdrive', 'mega-dash', 'game-over'];
 
 export function nextBar(time) {
   return Math.ceil((time + .05) / bar) * bar;
@@ -47,6 +47,7 @@ export class Music {
       if (!Audio) return;
       try {
         this.context = new Audio();
+        this.context.onstatechange = () => this.onBeatSync?.();
         this.duckGain = this.context.createGain();
         this.duckGain.gain.value = .8;
         this.duckGain.connect(this.context.destination);
@@ -213,6 +214,7 @@ export class Music {
     this.playbackRate = rate;
     this.lastStep = -1;
     if (clip === 'bridge') this.buffer('mega');
+    this.onBeatSync?.();
     onReady?.();
   }
 

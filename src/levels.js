@@ -10,6 +10,6 @@ export function levelForTime(seconds) {
 }
 
 export function roundDuration(seconds, hold = false) {
-  const duration = .8 * Math.round(1175 + 1325 * Math.exp(-seconds / 62));
+  const duration = Math.round(1175 + 1325 * Math.exp(-seconds / 62));
   return hold ? Math.max(700, .7 * duration) : duration;
 }
