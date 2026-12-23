@@ -45,20 +45,44 @@ function mixer() {
   return {music, events};
 }
 
-test('the Mega track starts before the bridge fades out; announcing never stops or restarts Mega', async () => {
+test('Mega starts on the bridge downbeat at 1.01×, with the voice over the new track', async () => {
   const {music, events} = mixer();
+  music.setLevel(3);
   await music.crossfade('bridge');
   music.context.currentTime = 25;
-  await music.crossfade('mega');
-  const track = music.track;
-  await music.announce('mega-dash');
+  const downbeat = 10 + 8 * bar / music.playbackRate;
+  let voice;
+  await music.crossfade('mega', () => { voice = music.announce('mega-dash'); });
+  assert.equal(music.clip, 'bridge');
+  assert.equal(voice, undefined);
+  music.context.currentTime = downbeat;
+  music.activatePending();
+  await voice;
   music.context.currentTime += 2.5;
-  assert.equal(music.track, track);
-  assert.equal(music.currentTime, 2.5 * 1.06);
+  assert.equal(music.clip, 'mega');
+  assert.equal(music.currentTime, 2.5 * 1.01);
   assert.deepEqual(events.filter(([kind]) => kind === 'start' || kind === 'stop'), [
-    ['start', 'bridge', 10, 0], ['start', 'mega', 25, 0], ['stop', 'bridge', 25.45], ['start', 'voice', 25, undefined]
+    ['start', 'bridge', 10, 0], ['start', 'mega', downbeat, 0], ['stop', 'bridge', downbeat + .015], ['start', 'voice', downbeat, undefined]
   ]);
   assert.ok(events.some(([kind, name, node]) => kind === 'route' && name === 'voice' && node === music.context.destination));
+});
+
+test('late decoding waits for the next downbeat; pausing before it preserves the old clip', async () => {
+  const {music, events} = mixer();
+  await music.crossfade('intro');
+  let finish;
+  music.buffers.set('bridge', new Promise(resolve => { finish = resolve; }));
+  const transition = music.crossfade('bridge');
+  music.context.currentTime = 10 + 24 * bar + .1;
+  finish({name:'bridge', duration:8 * bar});
+  await transition;
+  assert.equal(music.pending.track.started, 10 + 25 * bar);
+  const position = music.currentTime;
+  music.pause();
+  music.context.currentTime += 5;
+  await music.crossfade('intro');
+  assert.equal(music.currentTime, position);
+  assert.deepEqual(events.filter(([kind]) => kind === 'start').at(-1), ['start', 'intro', music.context.currentTime, position % (24 * bar)]);
 });
 
 test('pausing cancels a pending voice and resuming starts at the saved music offset', async () => {

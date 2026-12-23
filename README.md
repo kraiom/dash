@@ -6,6 +6,8 @@
 
 Use **arrow keys or WASD** on desktop, or **swipe or tap** on mobile. Open **How to Play** for the signal guide. Your best time stays on your device. If Portuguese is among your browser languages, Dash uses Brazilian Portuguese; otherwise it uses English.
 
+[Practice mode](https://dash.kraiom.com/?practice=1) gives you unlimited lives. Misses still break your streak, and practice runs do not count toward your best time.
+
 ## Run locally
 
 - `npm run dev` — serve the game at [localhost:4173](http://localhost:4173) using Python 3. No build or install step.

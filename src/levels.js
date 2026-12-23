@@ -1,8 +1,8 @@
 export const levels = [
   {name:'DASH', time:0, rate:1},
-  {name:'RUSH', time:20, rate:1.01},
-  {name:'OVERDRIVE', time:40, rate:1.03},
-  {name:'MEGA DASH', time:60, rate:1.06}
+  {name:'RUSH', time:20, rate:1.003},
+  {name:'OVERDRIVE', time:40, rate:1.006},
+  {name:'MEGA DASH', time:60, rate:1.01}
 ];
 
 export function levelForTime(seconds) {

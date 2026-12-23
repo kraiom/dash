@@ -12,7 +12,7 @@ const messages = {
   'Up':'Cima', 'Down':'Baixo', 'Left':'Esquerda', 'Right':'Direita', 'UP':'CIMA', 'DOWN':'BAIXO', 'LEFT':'ESQUERDA', 'RIGHT':'DIREITA',
   'STAY SHARP':'ATENÇÃO', 'ROUND 1':'RODADA 1', 'ROUND {n}':'RODADA {n}', 'STREAK 0×':'SÉRIE 0×', 'STREAK {n}×':'SÉRIE {n}×',
   '0 ARROWS CLEARED':'0 ACERTOS', '1 ARROW CLEARED':'1 ACERTO', '{n} ARROWS CLEARED':'{n} ACERTOS',
-  '3 lives remaining':'3 vidas restantes', '{n} lives remaining':'{n} vidas restantes', '1 life remaining':'1 vida restante',
+  '3 lives remaining':'3 vidas restantes', '{n} lives remaining':'{n} vidas restantes', '1 life remaining':'1 vida restante', 'Unlimited lives':'Vidas infinitas',
   'FOLLOW':'SIGA', 'REVERSE':'INVERTA', 'DOUBLE':'DUPLA', 'ECHO':'ECO', 'HOLD':'ESPERE', 'DOUBLE + REVERSE':'DUPLA INVERTIDA', 'TURN':'GIRO', 'DECOY':'ISCA',
   'ECHO / REPEAT':'ECO / REPITA', 'HOLD / WAIT':'ESPERE / NÃO TOQUE', 'CLIMAX':'CLÍMAX', 'BRIDGE TO MEGA DASH':'RUMO AO MEGA DASH',
   'NEW SIGNAL':'NOVO SINAL', 'LEVEL':'NÍVEL', 'THE DROP IS YOURS.':'A BATIDA É SUA!', '{n} SECONDS SURVIVED':'{n} SEGUNDOS DE JOGO',

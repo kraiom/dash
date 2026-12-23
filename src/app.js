@@ -5,6 +5,7 @@ import {portuguese, t} from './locale.js';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => document.querySelectorAll(selector);
+const practice = new URLSearchParams(location.search).get('practice') === '1';
 const stage = $('#stage');
 const backdrop = $('#panel-motion');
 const halo = $('#deadline-halo');
@@ -175,6 +176,11 @@ function showMenu() {
   $('#start').focus();
 }
 
+function updateLives() {
+  $('#lives').textContent = practice ? '∞' : `${'◆ '.repeat(lives)}${'◇ '.repeat(3 - lives)}`.trim();
+  $('#lives').setAttribute('aria-label', practice ? t('Unlimited lives') : t(lives === 1 ? '1 life remaining' : '{n} lives remaining', lives));
+}
+
 function startRun() {
   clearTimeout(pending);
   hideToast();
@@ -196,8 +202,7 @@ function startRun() {
   $('#seconds').textContent = '0S';
   $('#cleared').textContent = t('0 ARROWS CLEARED');
   $('#streak').textContent = t('STREAK 0×');
-  $('#lives').textContent = '◆ ◆ ◆';
-  $('#lives').setAttribute('aria-label', t('{n} lives remaining', 3));
+  updateLives();
   $('#menu').hidden = true;
   $('#results').hidden = true;
   $('#hud').hidden = false;
@@ -288,11 +293,10 @@ function resolve(result) {
     feedback.textContent = nextCallout(tier);
     music.tone(440 + Math.min(streak, 12) * 45);
   } else {
-    lives--;
+    if (!practice) lives--;
     streak = 0;
     $('#streak').textContent = t('STREAK 0×');
-    $('#lives').textContent = `${'◆ '.repeat(lives)}${'◇ '.repeat(3 - lives)}`.trim();
-    $('#lives').setAttribute('aria-label', t(lives === 1 ? '1 life remaining' : '{n} lives remaining', lives));
+    updateLives();
     feedback.textContent = nextCallout('miss');
     music.tone(160, .23);
   }
@@ -322,7 +326,7 @@ function finish() {
   document.documentElement.classList.remove('in-run');
   music.reset();
   const seconds = Math.floor(elapsed);
-  const newBest = seconds > best;
+  const newBest = !practice && seconds > best;
   if (newBest) {
     best = seconds;
     try { localStorage.setItem('dash-best-seconds', String(best)); } catch {}

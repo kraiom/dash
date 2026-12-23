@@ -62,12 +62,15 @@ export class Music {
   }
 
   pause() {
+    this.activatePending();
+    this.pending?.track.source.stop();
+    this.pending = null;
     this.generation++;
     this.switching = false;
     this.stopVoice();
     this.offset = this.currentTime;
     this.track?.source.stop();
-    this.fading?.source.stop();
+    if (this.fading !== this.track) this.fading?.source.stop();
     this.track = null;
     this.fading = null;
     clearInterval(this.interval);
@@ -150,7 +153,7 @@ export class Music {
   }
 
   async crossfade(clip, onReady) {
-    if (this.switching) return;
+    if (this.switching || this.pending) return;
     this.switching = true;
     const generation = this.generation;
     try {
@@ -176,31 +179,49 @@ export class Music {
         gain.disconnect();
         if (this.fading?.source === source) this.fading = null;
       };
-      this.playbackRate = resume ? this.playbackRate : levels[clip === 'mega' ? 3 : this.level - 1].rate;
-      source.playbackRate.value = this.playbackRate;
-      this.offset = resume ? this.offset : 0;
-      source.start(now, this.offset % source.loopEnd);
+      const rate = resume ? this.playbackRate : levels[clip === 'mega' ? 3 : this.level - 1].rate;
+      const offset = resume ? this.offset : 0;
+      const position = old ? this.offset + (now - old.started) * this.playbackRate : 0;
+      const started = old ? old.started + (nextBar(position) - this.offset) / this.playbackRate : now;
+      source.playbackRate.value = rate;
+      source.start(started, offset % source.loopEnd);
       if (old) {
-        gain.gain.linearRampToValueAtTime(1, now + .45);
-        old.gain.gain.cancelScheduledValues(now);
-        old.gain.gain.setValueAtTime(old.gain.gain.value, now);
-        old.gain.gain.linearRampToValueAtTime(0, now + .45);
-        old.source.stop(now + .45);
+        const end = started + .015;
+        gain.gain.setValueAtTime(0, started);
+        gain.gain.linearRampToValueAtTime(1, end);
+        old.gain.gain.setValueAtTime(1, started);
+        old.gain.gain.linearRampToValueAtTime(0, end);
         this.fading = old;
+        old.source.stop(end);
       }
-      if (clip !== this.clip) this.buffers.delete(this.clip);
-      this.track = {source, gain, started:now};
-      this.clip = clip;
-      this.lastStep = -1;
-      if (clip === 'bridge') this.buffer('mega');
-      onReady?.();
+      this.pending = {track:{source, gain, started}, clip, rate, offset, onReady};
+      this.activatePending();
     } finally {
       if (generation === this.generation) this.switching = false;
     }
   }
 
+  activatePending() {
+    if (!this.pending || this.context.currentTime < this.pending.track.started) return;
+    const {track, clip, rate, offset, onReady} = this.pending;
+    this.pending = null;
+    if (clip !== this.clip) this.buffers.delete(this.clip);
+    this.track = track;
+    this.clip = clip;
+    this.offset = offset;
+    this.playbackRate = rate;
+    this.lastStep = -1;
+    if (clip === 'bridge') this.buffer('mega');
+    onReady?.();
+  }
+
   update() {
     if (this.muted || this.switching || this.context.currentTime < this.retryAt) return;
+    this.activatePending();
+    if (this.pending) {
+      this.schedule(this.pending.track.started);
+      return;
+    }
     if (!this.track) {
       this.crossfade(this.clip);
       return;
@@ -208,7 +229,7 @@ export class Music {
     const nearEnd = this.currentTime >= clipBars[this.clip] * bar - .45 * this.playbackRate;
     if (this.level === 4 && !['mega', 'cycle'].includes(this.clip)) {
       this.crossfade('mega');
-    } else if (this.bridgeQueued && this.clip !== 'bridge' && (this.currentTime >= this.jumpAt || nearEnd)) {
+    } else if (this.bridgeQueued && this.clip !== 'bridge' && (this.currentTime >= this.jumpAt - .45 * this.playbackRate || nearEnd)) {
       this.crossfade('bridge');
     } else if (this.bridgeQueued && this.clip === 'bridge' && nearEnd) {
       this.crossfade('mega', () => {
@@ -227,12 +248,13 @@ export class Music {
     this.level = level;
   }
 
-  schedule() {
+  schedule(until = Infinity) {
     if (this.level === 1 || !this.context || this.context.state !== 'running') return;
     const beat = this.currentTime * 126 / 60;
     const step = Math.floor(beat * 2);
     for (let i = Math.max(this.lastStep + 1, step); i <= Math.floor((beat + .3 * this.playbackRate * 126 / 60) * 2); i++) {
       const time = this.context.currentTime + Math.max(0, (i / 2 - beat) * 60 / (126 * this.playbackRate));
+      if (time >= until) break;
       if (i % (this.level === 4 ? 2 : 4) === 0) this.kick(time);
       if (this.level === 4 || i % 2 === 0) this.hat(time);
       this.lastStep = i;
