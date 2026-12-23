@@ -2,12 +2,10 @@ export const directions = ['left', 'up', 'right', 'down'];
 
 export function nextChallenge(seconds, previous, random = Math.random) {
   const available = ['follow'];
-  if (seconds >= 12) available.push('double');
-  if (seconds >= 30) available.push('reverse');
-  if (seconds >= 35 && previous?.expected.length) available.push('echo');
-  if (seconds >= 40 && previous?.type !== 'hold') available.push('hold');
-  if (seconds >= 60) available.push('double', 'reverse', 'reverse-double', 'reverse-double');
-  if (seconds >= 70) available.push('turn', 'decoy');
+  if (seconds >= 10) available.push('double');
+  if (seconds >= 25 && previous?.expected.length) available.push('echo');
+  if (seconds >= 35) available.push('reverse');
+  if (seconds >= 60) available.push('double', 'reverse', 'reverse-double', 'reverse-double', 'turn', 'decoy');
   const type = available[Math.floor(random() * available.length)];
   const index = Math.floor(random() * directions.length);
   const direction = directions[index];
@@ -18,16 +16,14 @@ export function nextChallenge(seconds, previous, random = Math.random) {
   if (type === 'reverse-double') expected = [opposite, opposite];
   if (type === 'echo') expected = [...previous.expected];
   if (type === 'turn') expected = [directions[(index + 1) % 4]];
-  if (type === 'decoy' || type === 'hold') expected = [];
-  let marker = type === 'turn' || type === 'decoy' ? type : null;
-  if (type === 'hold' && seconds >= 70) {
-    const draw = random();
-    marker = draw < .25 ? 'turn' : draw < .5 ? 'decoy' : null;
-  }
-  return {type, direction, expected, marker};
+  const hold = seconds >= 45 && !previous?.hold && random() < 1 / (available.length + 1);
+  if (type === 'decoy' || hold) expected = [];
+  const marker = type === 'turn' || type === 'decoy' ? type : null;
+  return {type, direction, expected, marker, hold};
 }
 
 export function answer(challenge, inputs) {
+  if (challenge.hold) return inputs.length ? 'wrong' : 'pending';
   if (challenge.type === 'decoy') {
     if (!inputs.length) return 'pending';
     return inputs.length === 1 && directions.includes(inputs[0]) && inputs[0] !== challenge.direction ? 'correct' : 'wrong';
@@ -38,5 +34,5 @@ export function answer(challenge, inputs) {
 }
 
 export function timeout(challenge, inputs) {
-  return challenge.type === 'hold' && inputs.length === 0 ? 'correct' : 'wrong';
+  return challenge.hold && inputs.length === 0 ? 'correct' : 'wrong';
 }

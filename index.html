@@ -44,7 +44,7 @@
       <header class="game-hud" id="hud" hidden>
         <div class="hud-stat"><span>SECONDS SURVIVED</span><strong id="seconds">0S</strong><small id="cleared">0 ARROWS CLEARED</small></div>
         <div class="hud-center"><span id="level-label">1 / DASH</span><span id="round">ROUND 1</span><span id="cue" class="visually-hidden" role="status">FOLLOW</span></div>
-        <div class="hud-stat lives"><span>LIVES</span><strong id="lives" aria-label="3 lives remaining">◆ ◆ ◆</strong></div>
+        <div class="hud-stat lives"><span>LIVES</span><strong id="lives" aria-label="2 lives remaining">◆ ◆</strong></div>
       </header>
       <div class="game-toast" id="game-toast" role="status" aria-live="polite" hidden><strong id="toast-title"></strong><span id="toast-description"></span></div>
       <div class="signal" id="signal" aria-hidden="true"><span class="glyph">&#xe803;</span></div>
@@ -68,14 +68,14 @@
       <div class="modal-card help-card">
         <div class="guide-top"><span class="kicker">FIELD GUIDE</span><button id="close-help" class="secondary" type="button">BACK TO MENU</button></div>
         <h2>READ THE <span class="outlined">SIGNAL.</span></h2>
-        <p class="guide-intro">Use the arrow keys, swipe, or tap the direction buttons. You have three lives. Survive to 60 seconds to reach MEGA DASH.</p>
+        <p class="guide-intro">Use the arrow keys, swipe, or tap the direction buttons. You have two lives. Survive to 60 seconds to reach MEGA DASH.</p>
 
         <section class="guide-group">
           <h3>01 / Read the arrow</h3>
           <ul class="guide-rules">
             <li><span class="rule-icon" aria-hidden="true">&#xe803;</span><div><h4>Follow</h4><p>Follow the arrow. <strong>→</strong></p></div></li>
-            <li><span class="rule-icon striped" aria-hidden="true">&#xe803;</span><div><h4>Reverse</h4><p>Stripes mean go opposite. <strong>←</strong></p></div></li>
-            <li><span class="rule-icon" aria-hidden="true">&#xe806;</span><div><h4>Double</h4><p>Press it twice. <strong>→ →</strong></p></div></li>
+            <li><span class="rule-icon striped" aria-hidden="true">&#xe803;</span><div><h4>Reverse</h4><p>Stripes mean go opposite. <strong>←</strong> <span class="rule-time">35s+</span></p></div></li>
+            <li><span class="rule-icon" aria-hidden="true">&#xe806;</span><div><h4>Double</h4><p>Press it twice. <strong>→ →</strong> <span class="rule-time">10s+</span></p></div></li>
             <li><span class="rule-icon striped" aria-hidden="true">&#xe806;</span><div><h4>Double + Reverse</h4><p>Go opposite twice. <strong>← ←</strong> <span class="rule-time">60s+</span></p></div></li>
           </ul>
         </section>
@@ -83,20 +83,20 @@
         <section class="guide-group">
           <h3>02 / Break the habit</h3>
           <ul class="guide-rules">
-            <li><span class="rule-icon" aria-hidden="true">&#xe80d;</span><div><h4>Echo</h4><p>Repeat your previous answer, including both presses for a double.</p></div></li>
-            <li><span class="rule-icon white" aria-hidden="true">&#xe803;</span><div><h4>Hold</h4><p>A white arrow always means wait, even with a Turn or Decoy marker.</p></div></li>
+            <li><span class="rule-icon" aria-hidden="true">&#xe80d;</span><div><h4>Echo</h4><p>Repeat your previous answer, including both presses for a double. <span class="rule-time">25s+</span></p></div></li>
+            <li><span class="rule-icon white" aria-hidden="true">&#xe803;</span><div><h4>Hold</h4><p>Any signal can turn white. Ignore its usual rule and wait for the shorter timer to expire. <span class="rule-time">45s+</span></p></div></li>
           </ul>
         </section>
 
         <section class="guide-group">
-          <h3>03 / MEGA DASH <span class="rule-time">70s+</span></h3>
+          <h3>03 / MEGA DASH <span class="rule-time">60s+</span></h3>
           <ul class="guide-rules">
             <li><span class="rule-icon" data-direction="up" aria-hidden="true">&#xe804;<svg class="cue-marker" viewBox="0 0 100 100"><use href="#marker-turn"/></svg></span><div><h4>Turn</h4><p>The curved marker means 90° clockwise. <strong>↑ becomes →</strong></p></div></li>
             <li><span class="rule-icon" data-direction="right" aria-hidden="true">&#xe803;<svg class="cue-marker" viewBox="0 0 100 100"><use href="#marker-decoy"/></svg></span><div><h4>Decoy</h4><p>The bar blocks that direction. Press <strong>↑, ↓, or ←</strong>.</p></div></li>
           </ul>
         </section>
 
-        <p class="guide-note">Turn on the in-game tutorial in the menu for a tip when each new signal appears.</p>
+        <p class="guide-note">With the tutorial on, the first lesson for each signal pauses the clock. Try until you get it right. Later rounds are timed.</p>
         <details class="music-credits"><summary>MUSIC CREDIT</summary><div><a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500040" target="_blank" rel="noopener noreferrer">"Rhinoceros" Kevin MacLeod (incompetech.com)</a><br>Licensed under Creative Commons: By Attribution 4.0 License<br><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">http://creativecommons.org/licenses/by/4.0/</a></div></details>
       </div>
     </section>

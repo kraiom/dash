@@ -18,7 +18,7 @@ const lessons = {
   reverse:'The striped panel means go the opposite direction.',
   double:'Press the arrow’s direction twice before time runs out.',
   echo:'Repeat your previous answer, not the last arrow.',
-  hold:'White arrow? Wait out the clock, even if it has a Turn or Decoy marker.',
+  hold:'Any white signal means hold. Let the shorter timer run out without pressing.',
   'reverse-double':'Striped panel and double arrow: press the opposite direction twice.',
   turn:'Press 90° clockwise from the arrow. Up becomes right.',
   decoy:'The bar blocks the shown direction. Press any of the other three.'
@@ -52,7 +52,8 @@ let previous;
 let inputs = [];
 let cleared = 0;
 let streak = 0;
-let lives = 3;
+const startingLives = 2;
+let lives = startingLives;
 let round = 0;
 let level = 1;
 let deadline = 0;
@@ -66,6 +67,7 @@ let activeSince = null;
 let bridgeTriggered = false;
 let muted = false;
 let tutorialEnabled = false;
+let lesson = null;
 let best = 0;
 let lastCallout = '';
 const calloutDecks = new Map();
@@ -129,12 +131,12 @@ function updateHalo() {
   halo.style.setProperty('--halo-danger', String(danger));
 }
 
-function showToast(title, description) {
+function showToast(title, description, persistent = false) {
   clearTimeout(toastTimer);
   $('#toast-title').textContent = title;
   $('#toast-description').textContent = description;
   $('#game-toast').hidden = false;
-  toastTimer = setTimeout(() => { $('#game-toast').hidden = true; }, 2400);
+  if (!persistent) toastTimer = setTimeout(() => { $('#game-toast').hidden = true; }, 2400);
 }
 
 function hideToast() {
@@ -177,7 +179,7 @@ function showMenu() {
 }
 
 function updateLives() {
-  $('#lives').textContent = practice ? '∞' : `${'◆ '.repeat(lives)}${'◇ '.repeat(3 - lives)}`.trim();
+  $('#lives').textContent = practice ? '∞' : `${'◆ '.repeat(lives)}${'◇ '.repeat(startingLives - lives)}`.trim();
   $('#lives').setAttribute('aria-label', practice ? t('Unlimited lives') : t(lives === 1 ? '1 life remaining' : '{n} lives remaining', lives));
 }
 
@@ -189,11 +191,12 @@ function startRun() {
   elapsed = 0;
   bridgeTriggered = false;
   learned.clear();
+  lesson = null;
   cleared = 0;
   streak = 0;
   lastCallout = '';
   calloutDecks.clear();
-  lives = 3;
+  lives = startingLives;
   round = 0;
   level = 1;
   previous = null;
@@ -224,32 +227,37 @@ function showRound() {
   challenge = nextChallenge(seconds, previous);
   previous = challenge;
   inputs = [];
-  remaining = roundDuration(seconds);
+  remaining = roundDuration(seconds, challenge.hold);
   roundLimit = remaining;
   updateHalo();
   $('#seconds').textContent = `${String(Math.floor(seconds))}S`;
   stage.dataset.direction = challenge.direction;
   stage.dataset.palette = String((round - 1) % 8);
   stage.dataset.type = challenge.type;
+  stage.toggleAttribute('data-hold', challenge.hold);
   stage.dataset.result = '';
   const symbol = challenge.type === 'echo' ? '\ue80d' : ['double', 'reverse-double'].includes(challenge.type) ? doubleGlyphs[challenge.direction] : glyphs[challenge.direction];
   const marker = challenge.marker ? `<svg class="cue-marker" viewBox="0 0 100 100"><use href="#marker-${challenge.marker}"/></svg>` : '';
   glyph.innerHTML = `<span class="glyph">${symbol}${marker}</span>`;
   feedback.textContent = '';
   $('#round').textContent = t('ROUND {n}', round);
-  $('#cue').textContent = challenge.type === 'echo' ? t('ECHO / REPEAT') : challenge.type === 'hold' ? t('HOLD / WAIT') : `${t(labels[challenge.type])} / ${t(challenge.direction.toUpperCase())}`;
+  $('#cue').textContent = challenge.hold ? t('HOLD / WAIT') : challenge.type === 'echo' ? t('ECHO / REPEAT') : `${t(labels[challenge.type])} / ${t(challenge.direction.toUpperCase())}`;
   $('#pace').textContent = `${Math.floor(runTime())}S / ${level === 4 ? t('CLIMAX') : bridgeTriggered ? t('BRIDGE TO MEGA DASH') : `${Math.round(126 * music.playbackRate)} BPM`}`;
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const movement = offsets[challenge.direction];
     const options = {duration:300, easing:'cubic-bezier(.16,1,.3,1)'};
     animatePanel([{translate:movement}, {translate:'0 0'}], options);
   }
-  if (tutorialEnabled && !learned.has(challenge.type)) {
-    learned.add(challenge.type);
-    showToast(`${t('NEW SIGNAL')} / ${t(labels[challenge.type])}`, t(lessons[challenge.type]));
+  const rule = challenge.hold ? 'hold' : challenge.type;
+  lesson = tutorialEnabled && !learned.has(rule) ? rule : null;
+  halo.hidden = Boolean(lesson && !challenge.hold);
+  if (lesson) {
+    stopClock();
+    showToast(`${t('NEW SIGNAL')} / ${t(labels[rule])}`, t(lessons[rule]), true);
+    if (!challenge.hold) return;
   }
   deadline = performance.now() + remaining;
-  startClock();
+  if (!lesson) startClock();
   frame = requestAnimationFrame(tick);
 }
 
@@ -280,16 +288,32 @@ function nextAfterFeedback() {
 
 function resolve(result) {
   if (state !== 'playing') return;
+  if (lesson) {
+    if (result !== 'correct') {
+      inputs = [];
+      feedback.textContent = t('TRY AGAIN');
+      if (challenge.hold) {
+        remaining = roundLimit;
+        deadline = performance.now() + remaining;
+        updateHalo();
+      }
+      return;
+    }
+    learned.add(lesson);
+    lesson = null;
+    hideToast();
+    startClock();
+  }
   state = 'transition';
   cancelAnimationFrame(frame);
   stage.dataset.result = result === 'correct' ? 'good' : 'bad';
-  if (challenge.type === 'decoy' && result === 'correct') previous = {...challenge, expected:[inputs[0]]};
+  if (challenge.type === 'decoy' && !challenge.hold && result === 'correct') previous = {...challenge, expected:[inputs[0]]};
   if (result === 'correct') {
     cleared++;
     streak++;
     $('#cleared').textContent = t(cleared === 1 ? '1 ARROW CLEARED' : '{n} ARROWS CLEARED', cleared);
     $('#streak').textContent = t('STREAK {n}×', streak);
-    const tier = challenge.type === 'hold' ? 'hold' : streak >= 8 ? 'mega' : streak >= 3 ? 'streak' : 'hit';
+    const tier = challenge.hold ? 'hold' : streak >= 8 ? 'mega' : streak >= 3 ? 'streak' : 'hit';
     feedback.textContent = nextCallout(tier);
     music.tone(440 + Math.min(streak, 12) * 45);
   } else {
@@ -315,7 +339,7 @@ function promote(nextLevel) {
   music.setLevel(level);
   stage.dataset.level = String(level);
   $('#level-label').textContent = `${String(level)} / ${levels[level - 1].name}`;
-  showToast(`${t('LEVEL')} ${String(level)} / ${levels[level - 1].name}`, level === 4 ? t('THE DROP IS YOURS.') : t('{n} SECONDS SURVIVED', levels[level - 1].time));
+  if (!lesson) showToast(`${t('LEVEL')} ${String(level)} / ${levels[level - 1].name}`, level === 4 ? t('THE DROP IS YOURS.') : t('{n} SECONDS SURVIVED', levels[level - 1].time));
   music.announce(level === 2 ? 'rush' : level === 3 ? 'overdrive' : 'mega-dash');
 }
 
@@ -340,6 +364,7 @@ function finish() {
 
 function input(direction) {
   if (state !== 'playing') return;
+  if (!muted && music.context?.state !== 'running') music.play();
   inputs.push(direction);
   const result = answer(challenge, inputs);
   if (result === 'pending') music.tone(340, .06);
@@ -360,9 +385,10 @@ function suspend() {
 function resumeFromHidden() {
   if (state !== 'paused') return;
   state = pausedFrom;
-  startClock();
+  if (!lesson) startClock();
   setSound();
   if (state === 'playing') {
+    if (lesson && !challenge.hold) return;
     deadline = performance.now() + remaining;
     frame = requestAnimationFrame(tick);
   } else nextAfterFeedback();

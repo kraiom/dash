@@ -120,3 +120,21 @@ test('promoting to Rush never reconfigures the playing track', async () => {
   assert.equal(music.playbackRate, 1);
   assert.equal(events.length, count);
 });
+
+test('a fresh gesture retries interrupted playback without replacing the scheduled track', async () => {
+  const {music, events} = mixer();
+  await music.crossfade('intro');
+  music.interval = 1;
+  music.context.state = 'interrupted';
+  let attempts = 0;
+  music.context.resume = async () => {
+    if (++attempts === 1) throw new Error('Gesture needed');
+    music.context.state = 'running';
+  };
+  music.play();
+  music.play();
+  music.play();
+  assert.equal(attempts, 2);
+  assert.equal(music.paused, false);
+  assert.equal(events.filter(([kind]) => kind === 'start').length, 1);
+});

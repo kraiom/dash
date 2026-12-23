@@ -2,9 +2,11 @@
 
 [<img src="img/social-card.png" width="480" alt="Dash — Think fast. Move faster.">](https://dash.kraiom.com/)
 
-**[Play Dash](https://dash.kraiom.com/)** — a browser reflex game. Read each arrow before the timer runs out. You have three lives; survive 60 seconds to reach Mega Dash.
+**[Play Dash](https://dash.kraiom.com/)** — a browser reflex game. Read each arrow before the timer runs out. You have two lives; survive 60 seconds to reach Mega Dash.
 
 Use **arrow keys or WASD** on desktop, or **swipe or tap** on mobile. Open **How to Play** for the signal guide. Your best time stays on your device. If Portuguese is among your browser languages, Dash uses Brazilian Portuguese; otherwise it uses English.
+
+With the tutorial on, only the first encounter with each signal per run pauses the survival clock. Retry the same signal without losing a life; later encounters use the normal timer. On a white signal, wait without pressing for 70% of the normal window (at least 0.70 seconds).
 
 [Practice mode](https://dash.kraiom.com/?practice=1) gives you unlimited lives. Misses still break your streak, and practice runs do not count toward your best time.
 

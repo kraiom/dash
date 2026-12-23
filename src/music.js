@@ -41,7 +41,7 @@ export class Music {
   }
 
   play() {
-    if (this.muted || this.interval) return;
+    if (this.muted) return;
     if (!this.context) {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) return;
@@ -55,7 +55,8 @@ export class Music {
         return;
       }
     }
-    this.context.resume().catch(() => {});
+    if (this.context.state !== 'running') this.context.resume().catch(() => {});
+    if (this.interval) return;
     this.interval = setInterval(() => this.update(), 40);
     this.crossfade(this.clip);
     this.voices ??= Object.fromEntries(announcements.map(name => [name, this.loadAudio(name)]));

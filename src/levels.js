@@ -9,6 +9,7 @@ export function levelForTime(seconds) {
   return levels.findLastIndex((level) => seconds >= level.time) + 1;
 }
 
-export function roundDuration(seconds) {
-  return .8 * Math.round(1175 + 1325 * Math.exp(-seconds / 62));
+export function roundDuration(seconds, hold = false) {
+  const duration = .8 * Math.round(1175 + 1325 * Math.exp(-seconds / 62));
+  return hold ? Math.max(700, .7 * duration) : duration;
 }
