@@ -10,5 +10,5 @@ export function levelForTime(seconds) {
 }
 
 export function roundDuration(seconds) {
-  return Math.round(1175 + 1325 * Math.exp(-seconds / 62));
+  return .8 * Math.round(1175 + 1325 * Math.exp(-seconds / 62));
 }

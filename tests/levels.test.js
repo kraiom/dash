@@ -7,8 +7,8 @@ test('levels unlock at 20, 40 and 60 seconds of active play', () => {
   assert.deepEqual(levels.map((level) => level.name), ['DASH', 'RUSH', 'OVERDRIVE', 'MEGA DASH']);
 });
 
-test('response windows follow the smooth curve and approach the 1175ms floor', () => {
-  assert.deepEqual([0, 60, 75, 120, 600].map(roundDuration), [2500, 1678, 1570, 1366, 1175]);
+test('response windows are 20% shorter throughout, including the 940ms floor', () => {
+  assert.deepEqual([0, 60, 75, 120, 600].map(roundDuration), [2000, 1342.4, 1256, 1092.8, 940]);
 });
 
 test('level transitions do not introduce a jump in the clock', () => {
